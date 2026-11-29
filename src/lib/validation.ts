@@ -32,7 +32,7 @@ export const BLUEPRINT_LIMITS = {
   maxSelectedSubjects: 15,
 } as const;
 
-export const ADMIN_EMAILS = ['chiliduishara@gmail.com', 'chalinduishara@gmail.com'] as const;
+export const ADMIN_EMAILS = ['chalinduishara@gmail.com'] as const;
 
 export function isAdminEmail(email?: string | null): boolean {
   if (!email) return false;

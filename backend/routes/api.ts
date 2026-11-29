@@ -134,22 +134,26 @@ export function createApiRouter(): Router {
 
       const rawMinutes = body.minutes;
       const rawComplete = body.completeSession;
-      if (
-        typeof rawMinutes !== 'number' ||
-        !Number.isFinite(rawMinutes) ||
-        rawMinutes < 1 ||
-        rawMinutes > 180
-      ) {
-        res.status(400).json({ error: 'Focus minutes must be between 1 and 180.' });
-        return;
-      }
       if (rawComplete !== undefined && typeof rawComplete !== 'boolean') {
         res.status(400).json({ error: 'Invalid session completion flag.' });
         return;
       }
 
+      const completeSession = Boolean(rawComplete);
+      if (
+        typeof rawMinutes !== 'number' ||
+        !Number.isFinite(rawMinutes) ||
+        rawMinutes < 0 ||
+        rawMinutes > 180 ||
+        (!completeSession && rawMinutes < 1)
+      ) {
+        res.status(400).json({ error: 'Focus minutes must be between 1 and 180.' });
+        return;
+      }
+
       const now = Date.now();
-      const lastLoggedAt = focusCooldownMap.get(user.uid) ?? 0;
+      const cooldownKey = `${user.uid}:${completeSession ? 'complete' : 'tick'}`;
+      const lastLoggedAt = focusCooldownMap.get(cooldownKey) ?? 0;
       if (now - lastLoggedAt < 5_000) {
         res.status(429).json({
           error: 'Please wait a few seconds before logging another focus block.',
@@ -161,13 +165,13 @@ export function createApiRouter(): Router {
         const oldest = focusCooldownMap.keys().next().value;
         if (oldest !== undefined) focusCooldownMap.delete(oldest);
       }
-      focusCooldownMap.delete(user.uid);
-      focusCooldownMap.set(user.uid, now);
+      focusCooldownMap.delete(cooldownKey);
+      focusCooldownMap.set(cooldownKey, now);
 
-      const acceptedMinutes = Math.max(1, Math.min(180, Math.round(rawMinutes)));
+      const acceptedMinutes = Math.max(0, Math.min(180, Math.round(rawMinutes)));
       res.status(200).json({
         acceptedMinutes,
-        completeSession: Boolean(rawComplete),
+        completeSession,
         validatedAt: new Date(now).toISOString(),
       });
     }

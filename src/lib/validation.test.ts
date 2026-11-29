@@ -46,7 +46,7 @@ test('buildDeterministicChatId produces order-independent ID', () => {
 });
 
 test('isAdminEmail matches configured verified admin emails case-insensitively', () => {
-  assert.equal(isAdminEmail('CHILIDUISHARA@GMAIL.COM'), true);
+  assert.equal(isAdminEmail('CHALINDUISHARA@GMAIL.COM'), true);
   assert.equal(isAdminEmail('student@example.com'), false);
 });
 

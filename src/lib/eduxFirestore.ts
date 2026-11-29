@@ -175,8 +175,11 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
           updatedAt: serverTimestamp(),
         });
       } else {
+        const isPublic = Boolean(data.settings?.publicProfile ?? true);
+        const showOnline = Boolean(data.settings?.showOnlineStatus ?? true);
         batch.update(publicRef, {
-          isOnline: Boolean(data.settings?.showOnlineStatus ?? true),
+          isOnline: isPublic && showOnline,
+          publicProfile: isPublic,
           photoURL: photoURL || sanitizePhotoUrl(data.photoURL),
           updatedAt: serverTimestamp(),
         });
@@ -253,7 +256,7 @@ export function subscribePublicProfiles(
   const q = query(
     collection(db, path),
     where('publicProfile', '==', true),
-    limit(25)
+    limit(100)
   );
   return onSnapshot(
     q,
@@ -274,6 +277,7 @@ export function subscribePublicProfiles(
           mutualCount: 0,
         });
       });
+      list.sort((a, b) => b.totalStudyMinutes - a.totalStudyMinutes);
       onChange(list);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
@@ -407,29 +411,39 @@ export function subscribePostComments(
 
 export function subscribeStories(onChange: (stories: StoryItem[]) => void): Unsubscribe {
   const path = 'stories';
+  const dayMs = 24 * 60 * 60 * 1000;
+  const recentCutoff = Timestamp.fromDate(new Date(Date.now() - dayMs));
+  const effectiveCutoff =
+    recentCutoff.toMillis() > COMMUNITY_EPOCH.toMillis() ? recentCutoff : COMMUNITY_EPOCH;
   const q = query(
     collection(db, path),
-    where('createdAt', '>=', COMMUNITY_EPOCH),
+    where('createdAt', '>=', effectiveCutoff),
     orderBy('createdAt', 'desc'),
-    limit(20)
+    limit(25)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const stories: StoryItem[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          userId: d.userId ?? '',
-          userName: d.userName ?? 'Scholar',
-          userStream: d.userStream ?? 'G.C.E. Scholar',
-          title: d.title ?? '',
-          caption: d.caption ?? '',
-          accent: d.accent ?? 'sky',
-          viewers: Array.isArray(d.viewers) ? d.viewers : [],
-          createdAt: toIsoString(d.createdAt),
-        };
-      });
+      const minCreatedMs = Date.now() - dayMs;
+      const stories: StoryItem[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            userId: d.userId ?? '',
+            userName: d.userName ?? 'Scholar',
+            userStream: d.userStream ?? 'G.C.E. Scholar',
+            title: d.title ?? '',
+            caption: d.caption ?? '',
+            accent: d.accent ?? 'sky',
+            viewers: Array.isArray(d.viewers) ? d.viewers : [],
+            createdAt: toIsoString(d.createdAt),
+          };
+        })
+        .filter((s) => {
+          const ts = Date.parse(s.createdAt);
+          return Number.isNaN(ts) || ts >= minCreatedMs;
+        });
       onChange(stories);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
@@ -456,7 +470,7 @@ export function subscribeDirectChats(
           peerId,
           peerName: names[peerId] ?? 'Scholar',
           peerStream: streams[peerId] ?? 'Study Peer',
-          isOnline: true,
+          isOnline: false,
           messages: d.lastMessageText
             ? [
                 {
@@ -773,7 +787,7 @@ export async function updateSettingsInDb(uid: string, nextSettings: AppSettings)
     });
     batch.update(doc(db, 'publicProfiles', uid), {
       publicProfile: Boolean(nextSettings.publicProfile),
-      isOnline: Boolean(nextSettings.showOnlineStatus),
+      isOnline: Boolean(nextSettings.publicProfile && nextSettings.showOnlineStatus),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
@@ -1009,7 +1023,20 @@ export async function createGroupInDb(
   name: string,
   subject: string
 ): Promise<StudyGroup> {
-  const displayId = Math.random().toString(36).substring(2, 8).toUpperCase().padEnd(6, 'X').slice(0, 6);
+  const generateCode = () =>
+    Math.random().toString(36).substring(2, 8).toUpperCase().padEnd(6, 'X').slice(0, 6);
+
+  let displayId = generateCode();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const existing = await getDoc(doc(db, 'groups', displayId));
+      if (!existing.exists()) break;
+      displayId = generateCode();
+    } catch {
+      break;
+    }
+  }
+
   const path = `groups/${displayId}`;
   const cleanName = sanitizeBoundedText(name, BLUEPRINT_LIMITS.maxGroupNameLength);
   const cleanSubject = sanitizeBoundedText(subject || 'General', BLUEPRINT_LIMITS.maxSubjectLength);

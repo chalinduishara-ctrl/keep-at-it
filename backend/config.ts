@@ -28,6 +28,7 @@ function parseAllowedOrigins(raw: string | undefined): Set<string> {
   const defaults = [
     'https://keep-atit.web.app',
     'https://keep-atit.firebaseapp.com',
+    'https://keep-at-it.onrender.com',
   ];
   const entries = (raw ?? '')
     .split(',')
@@ -72,6 +73,5 @@ export const SERVER_CONFIG = {
 } as const;
 
 export const ADMIN_EMAILS = new Set<string>([
-  'chiliduishara@gmail.com',
   'chalinduishara@gmail.com',
 ]);

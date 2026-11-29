@@ -29,10 +29,12 @@ import {
   testConnection,
 } from './lib/firebase';
 import {
+  BackendValidationError,
   fetchBackendAffirmations,
   fetchBackendCatalog,
   validateFocusSessionOnBackend,
   verifyBackendSession,
+  warmBackendConnection,
 } from './lib/apiClient';
 import {
   addCommentInDb,
@@ -329,6 +331,7 @@ export default function App() {
     const startSync = async () => {
       try {
         void testConnection();
+        void warmBackendConnection();
         void verifyBackendSession().catch(() => {});
         void fetchBackendCatalog().catch(() => {});
         void fetchBackendAffirmations().catch(() => {});
@@ -408,6 +411,14 @@ export default function App() {
       ...INITIAL_WORKSPACE_STATE.resources.filter((seed) => !seenIds.has(seed.id)),
     ];
   }, [liveResources]);
+
+  const enrichedChats = useMemo(() => {
+    const peerById = new Map(peers.map((p) => [p.uid, p]));
+    return chats.map((chat) => ({
+      ...chat,
+      isOnline: peerById.get(chat.peerId)?.isOnline ?? false,
+    }));
+  }, [chats, peers]);
 
   const isAdmin = isAdminEmail(userWorkspace.profile.email || authUser?.email);
 
@@ -508,16 +519,27 @@ export default function App() {
     void runDbAction(() => deleteResourceInDb(id));
   };
 
-  // Focus timer progress sync (validated by backend API bounds & rate limiter)
+  // Focus timer progress sync (validated by backend API bounds & rate limiter, resilient to cold starts)
   const handleLogStudyMinutes = (minutes: number, completeSession = false) => {
     if (!authUser) return;
     void runDbAction(async () => {
-      const validated = await validateFocusSessionOnBackend(minutes, completeSession);
-      await logStudyMinutesInDb(
-        authUser.uid,
-        validated.acceptedMinutes,
-        validated.completeSession
-      );
+      try {
+        const validated = await validateFocusSessionOnBackend(minutes, completeSession);
+        await logStudyMinutesInDb(
+          authUser.uid,
+          validated.acceptedMinutes,
+          validated.completeSession
+        );
+      } catch (err) {
+        if (err instanceof BackendValidationError) {
+          throw err;
+        }
+        // Transient network / cold-start timeout: preserve student progress with safe local bounds
+        const safeMinutes = Math.max(0, Math.min(180, Math.round(minutes)));
+        if (safeMinutes > 0 || completeSession) {
+          await logStudyMinutesInDb(authUser.uid, safeMinutes, completeSession);
+        }
+      }
     });
   };
 
@@ -1050,7 +1072,7 @@ export default function App() {
             <MessagesHub
               profile={userWorkspace.profile}
               peers={peers}
-              chats={chats}
+              chats={enrichedChats}
               groups={groups}
               activeChatMessages={activeChatMessages}
               activeGroupMessages={activeGroupMessages}

@@ -55,6 +55,11 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
   const [localSound, setLocalSound] = useState(soundEnabled);
   const [sessionLoggedMinutes, setSessionLoggedMinutes] = useState(0);
   const elapsedThisMinuteRef = useRef(0);
+  const logStudyMinutesRef = useRef(onLogStudyMinutes);
+
+  useEffect(() => {
+    logStudyMinutesRef.current = onLogStudyMinutes;
+  }, [onLogStudyMinutes]);
 
   useEffect(() => {
     setLocalSound(soundEnabled);
@@ -72,7 +77,7 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
           if (localSound) playCompletionChime();
           const remainingCredit = elapsedThisMinuteRef.current >= 30 ? 1 : 0;
           elapsedThisMinuteRef.current = 0;
-          onLogStudyMinutes(remainingCredit, true);
+          logStudyMinutesRef.current(remainingCredit, true);
           return 0;
         }
         return prev - 1;
@@ -82,12 +87,12 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
       if (elapsedThisMinuteRef.current >= 60) {
         elapsedThisMinuteRef.current = 0;
         setSessionLoggedMinutes((m) => m + 1);
-        onLogStudyMinutes(1, false);
+        logStudyMinutesRef.current(1, false);
       }
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [isRunning, localSound, onLogStudyMinutes]);
+  }, [isRunning, localSound]);
 
   const selectPreset = (preset: (typeof PRESETS)[number]) => {
     setIsRunning(false);
