@@ -1,0 +1,1154 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  AlertCircle,
+  ArrowLeft,
+  BookOpen,
+  Calculator as CalcIcon,
+  Calendar,
+  CheckSquare,
+  Clock,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Moon,
+  Search,
+  Settings,
+  Shield,
+  Sun,
+  User as UserIcon,
+  Users,
+  X,
+} from 'lucide-react';
+import { INITIAL_WORKSPACE_STATE } from './data/seedData';
+import {
+  auth,
+  signInWithGoogle,
+  signOutFirebase,
+  testConnection,
+} from './lib/firebase';
+import {
+  addCommentInDb,
+  addGalleryItemInDb,
+  createGroupInDb,
+  createPostInDb,
+  createResourceInDb,
+  createStoryInDb,
+  createTaskInDb,
+  deletePostInDb,
+  deleteResourceInDb,
+  deleteTaskInDb,
+  ensureDirectChatInDb,
+  ensureUserWorkspace,
+  joinGroupByCodeInDb,
+  logStudyMinutesInDb,
+  markStoryViewedInDb,
+  renameGroupInDb,
+  saveBookmarksInDb,
+  saveTimetableMapInDb,
+  sendDirectMessageInDb,
+  sendGroupMessageInDb,
+  setScholarOffline,
+  subscribeChatMessages,
+  subscribeDirectChats,
+  subscribeGroupMessages,
+  subscribeGroups,
+  subscribePostComments,
+  subscribePosts,
+  subscribePublicProfiles,
+  subscribeResources,
+  subscribeStories,
+  subscribeTasks,
+  subscribeUserWorkspace,
+  toggleFollowPeerInDb,
+  toggleGroupAdminInDb,
+  togglePostBookmarkInDb,
+  togglePostLikeInDb,
+  toggleTaskInDb,
+  updateProfileInDb,
+  updateSettingsInDb,
+  type LiveWorkspaceData,
+} from './lib/eduxFirestore';
+import { isAdminEmail } from './lib/validation';
+import type {
+  AppSettings,
+  ChatMessage,
+  ChatThread,
+  NavTab,
+  PeerScholar,
+  PostComment,
+  SocialPost,
+  StoryItem,
+  StudyBookmark,
+  StudyGroup,
+  StudyLevel,
+  StudyResource,
+  StudyTask,
+  ThemeMode,
+  TimetableSlot,
+  UserProfile,
+} from './types/edux';
+import { applyThemeClass, normalizeThemeMode, toggleThemeMode } from './utils/theme';
+import { LiveAnimatedBook } from './components/LiveAnimatedBook';
+import { LoginView } from './components/LoginView';
+import { WorkspaceHome } from './components/WorkspaceHome';
+import { AcademicLibrary } from './components/AcademicLibrary';
+import { TodoList } from './components/TodoList';
+import { Timetable } from './components/Timetable';
+import { FocusTimer } from './components/FocusTimer';
+import { Calculator } from './components/Calculator';
+import { SocialCommunity } from './components/SocialCommunity';
+import { MessagesHub } from './components/MessagesHub';
+import { ProfileView } from './components/ProfileView';
+import { SettingsView } from './components/SettingsView';
+import { AdminOverview } from './components/AdminOverview';
+import { QuickToolsDrawer, type DrawerToolGroup } from './components/QuickToolsDrawer';
+import { StudentOnboardingModal } from './components/StudentOnboardingModal';
+
+const PRE_AUTH_THEME_KEY = 'edux_theme_mode';
+
+function loadSavedTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    return normalizeThemeMode(window.localStorage.getItem(PRE_AUTH_THEME_KEY));
+  } catch {
+    return 'light';
+  }
+}
+
+interface SidebarItem {
+  id: NavTab;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const BASE_SIDEBAR_GROUPS: Array<{ title: string; items: SidebarItem[] }> = [
+  {
+    title: 'Study & Library',
+    items: [
+      { id: 'edux', label: 'Workspace', description: 'Dashboard & daily overview', icon: LayoutGrid },
+      { id: 'studies', label: 'O/L & A/L Library', description: 'Notes, past papers & syllabus', icon: BookOpen },
+    ],
+  },
+  {
+    title: 'Planner & Tools',
+    items: [
+      { id: 'tasks', label: 'Study Tasks', description: 'Daily goals & priorities', icon: CheckSquare },
+      { id: 'timetable', label: 'Timetable', description: 'Weekly study schedule', icon: Calendar },
+      { id: 'timer', label: 'Focus Timer', description: 'Pomodoro & deep focus', icon: Clock },
+      { id: 'calculator', label: 'Calculator', description: 'Scientific & trig solver', icon: CalcIcon },
+    ],
+  },
+  {
+    title: 'Connect & Account',
+    items: [
+      { id: 'community', label: 'Community', description: 'Posts, stories & peers', icon: Users },
+      { id: 'messages', label: 'Messages', description: 'Direct chats & study groups', icon: MessageSquare },
+      { id: 'profile', label: 'Profile & Ranks', description: 'Leaderboard & account', icon: UserIcon },
+      { id: 'settings', label: 'Settings', description: 'Themes & preferences', icon: Settings },
+    ],
+  },
+];
+
+const SECONDARY_TABS = new Set<NavTab>([
+  'timetable',
+  'timer',
+  'calculator',
+  'community',
+  'profile',
+  'settings',
+  'admin',
+]);
+
+const MOBILE_PRIMARY_NAV: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'edux', label: 'Home', icon: LayoutGrid },
+  { id: 'studies', label: 'Studies', icon: BookOpen },
+  { id: 'tasks', label: 'Tasks', icon: CheckSquare },
+  { id: 'messages', label: 'Chat', icon: MessageSquare },
+];
+
+export default function App() {
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [preAuthTheme, setPreAuthTheme] = useState<ThemeMode>(() => loadSavedTheme());
+
+  const [userWorkspace, setUserWorkspace] = useState<LiveWorkspaceData>({
+    profile: INITIAL_WORKSPACE_STATE.profile,
+    timetable: INITIAL_WORKSPACE_STATE.timetable,
+    bookmarks: INITIAL_WORKSPACE_STATE.bookmarks,
+    settings: {
+      ...INITIAL_WORKSPACE_STATE.settings,
+      themeMode: loadSavedTheme(),
+    },
+  });
+  const [tasks, setTasks] = useState<StudyTask[]>([]);
+  const [liveResources, setLiveResources] = useState<StudyResource[]>([]);
+  const [posts, setPosts] = useState<SocialPost[]>([]);
+  const [stories, setStories] = useState<StoryItem[]>([]);
+  const [peers, setPeers] = useState<PeerScholar[]>([]);
+  const [chats, setChats] = useState<ChatThread[]>([]);
+  const [groups, setGroups] = useState<StudyGroup[]>([]);
+
+  // On-demand subcollection states (keeps Firestore read usage tiny under high traffic)
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [activeChatMessages, setActiveChatMessages] = useState<ChatMessage[]>([]);
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [activeGroupMessages, setActiveGroupMessages] = useState<ChatMessage[]>([]);
+  const [expandedPostIds, setExpandedPostIds] = useState<string[]>([]);
+  const [postCommentsMap, setPostCommentsMap] = useState<Record<string, PostComment[]>>({});
+
+  const [activeTab, setActiveTab] = useState<NavTab>('edux');
+  const [studiesInitialLevel, setStudiesInitialLevel] = useState<StudyLevel>('al');
+  const [studiesInitialSubjectId, setStudiesInitialSubjectId] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const mainContentRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setDrawerOpen((prev) => !prev);
+        return;
+      }
+      // Block F12, Ctrl+Shift+I / J / C, and Ctrl+U (inspect / devtools shortcuts)
+      if (
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase())) ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'u')
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!mainContentRef.current) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      // If event happened inside a modal dialog, drawer, or specific scrollable element, don't redirect
+      const scrollable = target.closest('[role="dialog"], textarea, input, select, aside nav');
+      if (scrollable) return;
+
+      // If user scrolls mouse wheel over header or outer container, scroll main content
+      if (!mainContentRef.current.contains(target)) {
+        mainContentRef.current.scrollTop += e.deltaY;
+      }
+    };
+
+    window.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('wheel', handleWheel, { passive: true });
+    return () => {
+      window.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', handleWheel);
+    };
+  }, []);
+
+  const effectiveThemeMode: ThemeMode = authUser ? userWorkspace.settings.themeMode : preAuthTheme;
+
+  useEffect(() => {
+    applyThemeClass(effectiveThemeMode);
+    try {
+      window.localStorage.setItem(PRE_AUTH_THEME_KEY, effectiveThemeMode);
+    } catch {
+      // Ignore storage error
+    }
+  }, [effectiveThemeMode]);
+
+  const showCleanError = useCallback((err: unknown, fallback: string) => {
+    if (err instanceof Error) {
+      try {
+        const parsed = JSON.parse(err.message) as { error?: string };
+        setActionError(parsed.error || fallback);
+        return;
+      } catch {
+        setActionError(err.message || fallback);
+        return;
+      }
+    }
+    setActionError(fallback);
+  }, []);
+
+  const runDbAction = useCallback(
+    async (task: () => Promise<void>, fallbackMsg = 'Could not save change to cloud workspace.') => {
+      try {
+        setActionError(null);
+        await task();
+      } catch (err) {
+        showCleanError(err, fallbackMsg);
+      }
+    },
+    [showCleanError]
+  );
+
+  // Firebase Auth listener
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setWorkspaceReady(false);
+        setTasks([]);
+        setLiveResources([]);
+        setPosts([]);
+        setStories([]);
+        setPeers([]);
+        setChats([]);
+        setGroups([]);
+        setExpandedPostIds([]);
+        setPostCommentsMap({});
+        setActiveChatId(null);
+        setActiveGroupId(null);
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  // Bootstrap & bounded real-time Firestore listeners once signed in
+  useEffect(() => {
+    if (!authUser) return;
+    const uid = authUser.uid;
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
+
+    const startSync = async () => {
+      try {
+        void testConnection();
+        await ensureUserWorkspace(authUser);
+        if (cancelled) return;
+
+        unsubs.push(
+          subscribeUserWorkspace(uid, (data) => {
+            setUserWorkspace(data);
+            setWorkspaceReady(true);
+          }),
+          subscribePublicProfiles(uid, setPeers),
+          subscribeTasks(uid, setTasks),
+          subscribeResources(setLiveResources),
+          subscribePosts(setPosts),
+          subscribeStories(setStories),
+          subscribeDirectChats(uid, setChats),
+          subscribeGroups(uid, setGroups)
+        );
+      } catch (err) {
+        if (!cancelled) {
+          showCleanError(err, 'Unable to initialize your cloud workspace.');
+          setWorkspaceReady(true);
+        }
+      }
+    };
+
+    void startSync();
+
+    const handleBeforeUnload = () => {
+      void setScholarOffline(uid);
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      unsubs.forEach((fn) => fn());
+    };
+  }, [authUser, showCleanError]);
+
+  // On-demand listener for active 1:1 chat messages
+  useEffect(() => {
+    if (!authUser || !activeChatId) {
+      setActiveChatMessages([]);
+      return;
+    }
+    return subscribeChatMessages(activeChatId, setActiveChatMessages);
+  }, [authUser, activeChatId]);
+
+  // On-demand listener for active Study Group messages
+  useEffect(() => {
+    if (!authUser || !activeGroupId) {
+      setActiveGroupMessages([]);
+      return;
+    }
+    return subscribeGroupMessages(activeGroupId, setActiveGroupMessages);
+  }, [authUser, activeGroupId]);
+
+  // On-demand listeners for expanded post comment drawers
+  useEffect(() => {
+    if (!authUser || expandedPostIds.length === 0) return;
+    const unsubs = expandedPostIds.map((postId) =>
+      subscribePostComments(postId, (comments) => {
+        setPostCommentsMap((prev) => ({ ...prev, [postId]: comments }));
+      })
+    );
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [authUser, expandedPostIds]);
+
+  const mergedResources = useMemo(() => {
+    const seenIds = new Set(liveResources.map((r) => r.id));
+    return [
+      ...liveResources,
+      ...INITIAL_WORKSPACE_STATE.resources.filter((seed) => !seenIds.has(seed.id)),
+    ];
+  }, [liveResources]);
+
+  const isAdmin = isAdminEmail(userWorkspace.profile.email || authUser?.email);
+
+  const sidebarGroups = useMemo(() => {
+    if (!isAdmin) return BASE_SIDEBAR_GROUPS;
+    return [
+      ...BASE_SIDEBAR_GROUPS.slice(0, 2),
+      {
+        ...BASE_SIDEBAR_GROUPS[2],
+        items: [
+          ...BASE_SIDEBAR_GROUPS[2].items,
+          {
+            id: 'admin' as NavTab,
+            label: 'Admin Console',
+            description: 'Moderation & workspace stats',
+            icon: Shield,
+          },
+        ],
+      },
+    ];
+  }, [isAdmin]);
+
+  const allSidebarItems = useMemo(() => sidebarGroups.flatMap((g) => g.items), [sidebarGroups]);
+
+  const handleToggleTheme = () => {
+    const nextTheme = toggleThemeMode(effectiveThemeMode);
+    setPreAuthTheme(nextTheme);
+    if (authUser) {
+      const nextSettings: AppSettings = { ...userWorkspace.settings, themeMode: nextTheme };
+      setUserWorkspace((prev) => ({ ...prev, settings: nextSettings }));
+      void runDbAction(() => updateSettingsInDb(authUser.uid, nextSettings));
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (authUser) {
+      await setScholarOffline(authUser.uid);
+    }
+    await signOutFirebase();
+    setActiveTab('edux');
+  };
+
+  const handleNavigate = (tab: NavTab) => {
+    if (tab === 'admin' && !isAdmin) return;
+    if (tab === 'studies') {
+      setStudiesInitialLevel(userWorkspace.profile.studyLevel ?? 'al');
+      setStudiesInitialSubjectId(null);
+    }
+    setActiveTab(tab);
+    mainContentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleQuickOpenStudies = (level: StudyLevel, subjectId: string | null = null) => {
+    setStudiesInitialLevel(level);
+    setStudiesInitialSubjectId(subjectId);
+    setActiveTab('studies');
+    mainContentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Tasks handlers
+  const handleAddTask = (task: StudyTask) => {
+    if (!authUser) return;
+    void runDbAction(() => createTaskInDb(authUser.uid, task));
+  };
+
+  const handleToggleTask = (id: string) => {
+    const target = tasks.find((t) => t.id === id);
+    if (!target) return;
+    void runDbAction(() => toggleTaskInDb(id, !target.completed));
+  };
+
+  const handleDeleteTask = (id: string) => {
+    void runDbAction(() => deleteTaskInDb(id));
+  };
+
+  // Timetable handlers
+  const handleSaveSlot = (slot: TimetableSlot) => {
+    if (!authUser) return;
+    const nextTimetable = { ...userWorkspace.timetable, [slot.id]: slot };
+    void runDbAction(() => saveTimetableMapInDb(authUser.uid, nextTimetable));
+  };
+
+  const handleDeleteSlot = (slotId: string) => {
+    if (!authUser) return;
+    const nextTimetable = { ...userWorkspace.timetable };
+    delete nextTimetable[slotId];
+    void runDbAction(() => saveTimetableMapInDb(authUser.uid, nextTimetable));
+  };
+
+  // Academic Library handlers
+  const handleAddResource = (resource: StudyResource) => {
+    if (!authUser) return;
+    void runDbAction(() => createResourceInDb(authUser.uid, resource));
+  };
+
+  const handleDeleteResource = (id: string) => {
+    if (id.startsWith('res-')) return;
+    void runDbAction(() => deleteResourceInDb(id));
+  };
+
+  // Focus timer progress sync
+  const handleLogStudyMinutes = (minutes: number, completeSession = false) => {
+    if (!authUser) return;
+    void runDbAction(() => logStudyMinutesInDb(authUser.uid, minutes, completeSession));
+  };
+
+  // Community handlers
+  const handleSelectPostComments = useCallback((postId: string) => {
+    setExpandedPostIds((prev) => (prev.includes(postId) ? prev : [...prev, postId]));
+  }, []);
+
+  const handleCreatePost = (post: SocialPost) => {
+    if (!authUser) return;
+    void runDbAction(() =>
+      createPostInDb(authUser.uid, userWorkspace.profile, {
+        text: post.text,
+        subjectTag: post.subjectTag,
+        imageDataUrl: post.imageDataUrl,
+      })
+    );
+  };
+
+  const handleDeletePost = (postId: string) => {
+    void runDbAction(() => deletePostInDb(postId));
+  };
+
+  const handleToggleLike = (postId: string) => {
+    if (!authUser) return;
+    const post = posts.find((p) => p.id === postId);
+    if (!post) return;
+    void runDbAction(() =>
+      togglePostLikeInDb(postId, authUser.uid, post.likes.includes(authUser.uid))
+    );
+  };
+
+  const handleToggleBookmarkPost = (postId: string) => {
+    if (!authUser) return;
+    const post = posts.find((p) => p.id === postId);
+    if (!post) return;
+    void runDbAction(() =>
+      togglePostBookmarkInDb(postId, authUser.uid, post.bookmarkedBy.includes(authUser.uid))
+    );
+  };
+
+  const handleAddComment = (postId: string, text: string) => {
+    if (!authUser) return;
+    void runDbAction(() =>
+      addCommentInDb(postId, authUser.uid, userWorkspace.profile.displayName, text)
+    );
+  };
+
+  const handleCreateStory = (story: StoryItem) => {
+    if (!authUser) return;
+    void runDbAction(() => createStoryInDb(authUser.uid, userWorkspace.profile, story));
+  };
+
+  const handleMarkStoryViewed = (storyId: string) => {
+    if (!authUser) return;
+    void markStoryViewedInDb(storyId, authUser.uid);
+  };
+
+  const handleToggleFollow = (peerId: string) => {
+    if (!authUser) return;
+    const currentlyFollowing = userWorkspace.profile.following.includes(peerId);
+    void runDbAction(() => toggleFollowPeerInDb(authUser.uid, peerId, currentlyFollowing));
+  };
+
+  // Messages & Study Groups handlers
+  const handleStartDirectChat = async (peer: PeerScholar): Promise<string> => {
+    return ensureDirectChatInDb(userWorkspace.profile, peer);
+  };
+
+  const handleSendDirectMessage = (chatId: string, text: string) => {
+    if (!authUser) return;
+    void runDbAction(() =>
+      sendDirectMessageInDb(chatId, authUser.uid, userWorkspace.profile.displayName, text)
+    );
+  };
+
+  const handleSendGroupMessage = (groupId: string, text: string) => {
+    if (!authUser) return;
+    void runDbAction(() =>
+      sendGroupMessageInDb(groupId, authUser.uid, userWorkspace.profile.displayName, text)
+    );
+  };
+
+  const handleCreateGroup = async (name: string, subject: string): Promise<StudyGroup> => {
+    return createGroupInDb(userWorkspace.profile, name, subject);
+  };
+
+  const handleJoinGroupByCode = async (code: string): Promise<boolean> => {
+    return joinGroupByCodeInDb(code, userWorkspace.profile);
+  };
+
+  const handleUpdateGroupName = (groupId: string, name: string) => {
+    void runDbAction(() => renameGroupInDb(groupId, name));
+  };
+
+  const handleToggleGroupAdmin = (groupId: string, memberUid: string) => {
+    const group = groups.find((g) => g.id === groupId);
+    if (!group) return;
+    void runDbAction(() => toggleGroupAdminInDb(groupId, group, memberUid));
+  };
+
+  // Profile, Backups & Settings handlers
+  const handleUpdateProfile = (patch: Partial<UserProfile>) => {
+    if (!authUser) return;
+    void runDbAction(() => updateProfileInDb(authUser.uid, patch));
+  };
+
+  const handleAddGalleryItem = (title: string, caption: string) => {
+    if (!authUser) return;
+    void runDbAction(() =>
+      addGalleryItemInDb(authUser.uid, userWorkspace.profile.gallery, title, caption)
+    );
+  };
+
+  const handleAddBookmark = (bm: StudyBookmark) => {
+    if (!authUser) return;
+    const nextBookmarks = [bm, ...userWorkspace.bookmarks];
+    void runDbAction(() => saveBookmarksInDb(authUser.uid, nextBookmarks));
+  };
+
+  const handleDeleteBookmark = (id: string) => {
+    if (!authUser) return;
+    const nextBookmarks = userWorkspace.bookmarks.filter((b) => b.id !== id);
+    void runDbAction(() => saveBookmarksInDb(authUser.uid, nextBookmarks));
+  };
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    const nextSettings: AppSettings = { ...userWorkspace.settings, ...patch };
+    setUserWorkspace((prev) => ({ ...prev, settings: nextSettings }));
+    if (patch.themeMode) {
+      setPreAuthTheme(patch.themeMode);
+    }
+    if (authUser) {
+      void runDbAction(() => updateSettingsInDb(authUser.uid, nextSettings));
+    }
+  };
+
+  const handleResetSettings = () => {
+    const defaults = INITIAL_WORKSPACE_STATE.settings;
+    setUserWorkspace((prev) => ({ ...prev, settings: defaults }));
+    setPreAuthTheme(defaults.themeMode);
+    if (authUser) {
+      void runDbAction(() => updateSettingsInDb(authUser.uid, defaults));
+    }
+  };
+
+  const handleCompleteOnboarding = async (payload: {
+    age: number;
+    studyLevel: StudyLevel;
+    stream: string;
+    selectedSubjects: string[];
+  }) => {
+    if (!authUser) return;
+    setStudiesInitialLevel(payload.studyLevel);
+    setUserWorkspace((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        age: payload.age,
+        studyLevel: payload.studyLevel,
+        stream: payload.stream,
+        selectedSubjects: payload.selectedSubjects,
+        onboardingCompleted: true,
+      },
+    }));
+    await updateProfileInDb(authUser.uid, {
+      age: payload.age,
+      studyLevel: payload.studyLevel,
+      stream: payload.stream,
+      selectedSubjects: payload.selectedSubjects,
+      onboardingCompleted: true,
+    });
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen relative flex items-center justify-center p-6 text-slate-900 dark:text-slate-100">
+        <LiveAnimatedBook accent="sky" themeMode={effectiveThemeMode} />
+        <div className="relative z-10 glass-surface-strong rounded-3xl px-8 py-7 flex flex-col items-center gap-3 text-center">
+          <div className="w-8 h-8 rounded-full border-2 border-sky-600 dark:border-sky-400 border-t-transparent animate-spin" />
+          <p className="text-sm font-bold text-slate-900 dark:text-white">Preparing EduX Workspace...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <LoginView
+        themeMode={preAuthTheme}
+        onToggleTheme={handleToggleTheme}
+        onGoogleLogin={async () => {
+          await signInWithGoogle();
+        }}
+      />
+    );
+  }
+
+  if (!workspaceReady) {
+    return (
+      <div className="min-h-screen relative flex items-center justify-center p-6 text-slate-900 dark:text-slate-100">
+        <LiveAnimatedBook accent={userWorkspace.settings.accentColor} themeMode={effectiveThemeMode} />
+        <div className="relative z-10 glass-surface-strong rounded-3xl px-8 py-7 flex flex-col items-center gap-3 text-center">
+          <div className="w-8 h-8 rounded-full border-2 border-sky-600 dark:border-sky-400 border-t-transparent animate-spin" />
+          <p className="text-sm font-bold text-slate-900 dark:text-white">Syncing Cloud Study Workspace...</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Loading notes, tasks, and scholar groups
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Remove unused snapshot object (backups removed); keep counts clean
+
+  const pendingTasksCount = tasks.filter((t) => !t.completed).length;
+  const scheduledSlotsCount = Object.keys(userWorkspace.timetable).length;
+  const totalThreadsCount = chats.length + groups.length;
+
+  const getItemCount = (id: NavTab): number | undefined => {
+    if (id === 'studies') return mergedResources.length;
+    if (id === 'tasks') return pendingTasksCount > 0 ? pendingTasksCount : undefined;
+    if (id === 'timetable') return scheduledSlotsCount > 0 ? scheduledSlotsCount : undefined;
+    if (id === 'messages') return totalThreadsCount > 0 ? totalThreadsCount : undefined;
+    return undefined;
+  };
+
+  const drawerGroups: DrawerToolGroup[] = sidebarGroups.map((group) => ({
+    title: group.title,
+    items: group.items.map((item) => ({
+      ...item,
+      count: getItemCount(item.id),
+    })),
+  }));
+
+  const isDark = effectiveThemeMode === 'dark';
+
+  return (
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="h-screen h-[100dvh] max-h-screen overflow-hidden flex flex-col relative text-slate-900 dark:text-slate-100 transition-colors duration-200"
+    >
+      {/* Adaptive Daylight / Midnight Background with Live 3D Animated Open Book */}
+      <LiveAnimatedBook
+        accent={userWorkspace.settings.accentColor}
+        themeMode={effectiveThemeMode}
+      />
+
+      {/* Top Bar (Strict 3-Zone Contract) - Permanently docked at top */}
+      <header className="shrink-0 z-30 glass-surface border-x-0 border-t-0 transform-gpu">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
+          {/* Zone 1: Single-element brand wordmark + compact mobile section indicator */}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleNavigate('edux')}
+              className="min-h-[44px] text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer flex items-center"
+            >
+              Edu<span className="text-sky-600 dark:text-sky-400">X</span>
+            </button>
+            {activeTab !== 'edux' && (
+              <span className="md:hidden text-xs font-semibold text-slate-500 dark:text-slate-400 truncate border-l border-sky-200/80 dark:border-white/15 pl-2">
+                {allSidebarItems.find((i) => i.id === activeTab)?.label}
+              </span>
+            )}
+          </div>
+
+          {/* Zone 2: 5 concise single-line nav links */}
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium">
+            {([
+              { id: 'edux', label: 'Workspace' },
+              { id: 'studies', label: 'Studies' },
+              { id: 'community', label: 'Community' },
+              { id: 'messages', label: 'Messages' },
+              { id: 'profile', label: 'Profile' },
+            ] as Array<{ id: NavTab; label: string }>).map((link) => {
+              const active = activeTab === link.id;
+              return (
+                <button
+                  key={link.id}
+                  type="button"
+                  onClick={() => handleNavigate(link.id)}
+                  className={`py-1 whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
+                    active
+                      ? 'text-sky-700 dark:text-sky-300 border-sky-600 dark:border-sky-400 font-semibold'
+                      : 'text-slate-600 dark:text-slate-300 border-transparent hover:text-sky-700 dark:hover:text-sky-300'
+                  }`}
+                >
+                  {link.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Quick Find + theme switcher + sign out + primary CTA */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Find tools, subjects, and notes"
+              title="Find tools & notes (Ctrl+K)"
+              className="min-h-[40px] px-3 rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Search className="w-4 h-4 shrink-0" />
+              <span>Find</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={isDark ? 'Switch to Light Glass' : 'Switch to Dark Glass'}
+              className="min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              aria-label="Sign out"
+              title="Sign out"
+              className="hidden sm:inline-flex min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 items-center justify-center transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate('timer')}
+              className="hidden sm:inline-flex min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap shrink-0 items-center shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 transition-colors cursor-pointer"
+            >
+              Focus Timer
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Workspace Body - Pinned Sidebar + Smooth Mouse-Wheel Scrolling Data Pane */}
+      <div className="flex-1 min-h-0 w-full overflow-hidden relative z-10 flex flex-col">
+        <div className="flex-1 min-h-0 max-w-[1400px] w-full mx-auto px-3.5 sm:px-6 flex flex-col lg:flex-row gap-5 sm:gap-6 items-stretch overflow-hidden">
+          {/* Left Glass Tool Rail (Desktop) - Fixed dock, never scrolls away */}
+          <aside className="hidden lg:flex flex-col w-64 shrink-0 h-full py-3.5 sm:py-5 overflow-hidden">
+            <nav
+              aria-label="Workspace tools"
+              className="glass-surface rounded-3xl p-3.5 space-y-4 max-h-full overflow-y-auto custom-scrollbar flex-1"
+            >
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-900/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <Search className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span className="truncate">Find tools &amp; notes...</span>
+                </span>
+                <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-50 dark:bg-slate-800 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-white/10 shrink-0">
+                  Ctrl+K
+                </kbd>
+              </button>
+
+              {sidebarGroups.map((group, groupIndex) => (
+                <div
+                  key={group.title}
+                  className={groupIndex > 0 ? 'pt-3 border-t border-sky-200/70 dark:border-white/10' : ''}
+                >
+                  <p className="px-3 pb-1.5 text-xs font-semibold text-sky-800/80 dark:text-slate-400">
+                    {group.title}
+                  </p>
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeTab === item.id;
+                      const count = getItemCount(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleNavigate(item.id)}
+                          className={`w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium flex items-center justify-between gap-2 whitespace-nowrap cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 font-semibold shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25'
+                              : 'text-slate-700 dark:text-slate-200 hover:text-sky-900 dark:hover:text-white hover:bg-sky-50/90 dark:hover:bg-slate-800/75'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white dark:text-slate-950' : 'text-sky-600/80 dark:text-sky-400'}`} />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {count !== undefined && (
+                            <span
+                              className={`text-xs font-mono tabular-nums shrink-0 ${
+                                isActive ? 'text-sky-100 dark:text-slate-900' : 'text-sky-700/70 dark:text-slate-400'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </nav>
+          </aside>
+
+          {/* Main Active Content Area - Dedicated mouse-wheel scrollable window */}
+          <main
+            ref={mainContentRef}
+            tabIndex={0}
+            className="flex-1 w-full min-w-0 h-full overflow-y-auto overscroll-contain custom-scrollbar py-3.5 sm:py-5 pb-24 lg:pb-8 space-y-4 focus:outline-none"
+          >
+          {actionError && (
+            <div
+              role="alert"
+              className="glass-surface rounded-2xl px-4 py-3 border border-rose-300 dark:border-rose-500/40 bg-rose-50/90 dark:bg-rose-950/60 flex items-center justify-between gap-3 text-xs font-medium text-rose-800 dark:text-rose-200"
+            >
+              <span className="inline-flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                {actionError}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                aria-label="Dismiss alert"
+                className="p-1 rounded-lg hover:bg-rose-200/60 dark:hover:bg-rose-800/40 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {activeTab !== 'edux' && (
+            <div className="flex items-center justify-between gap-4 px-1">
+              <button
+                type="button"
+                onClick={() => handleNavigate('edux')}
+                className="min-h-[44px] px-2 -ml-2 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:text-sky-900 dark:hover:text-sky-200 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Workspace
+              </button>
+              <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                Workspace / {allSidebarItems.find((i) => i.id === activeTab)?.label ?? 'Section'}
+              </span>
+            </div>
+          )}
+
+          {activeTab === 'edux' && (
+            <WorkspaceHome
+              profile={userWorkspace.profile}
+              tasks={tasks}
+              resources={mergedResources}
+              timetable={userWorkspace.timetable}
+              bookmarks={userWorkspace.bookmarks}
+              peers={peers}
+              posts={posts}
+              groups={groups}
+              onNavigate={handleNavigate}
+              onQuickOpenStudies={handleQuickOpenStudies}
+              onToggleTask={handleToggleTask}
+              onAddTask={handleAddTask}
+            />
+          )}
+
+          {activeTab === 'studies' && (
+            <AcademicLibrary
+              key={`${studiesInitialLevel}-${studiesInitialSubjectId ?? 'all'}`}
+              initialLevel={studiesInitialLevel}
+              initialSubjectId={studiesInitialSubjectId}
+              selectedSubjectIds={userWorkspace.profile.selectedSubjects}
+              resources={mergedResources}
+              bookmarks={userWorkspace.bookmarks}
+              currentUserId={userWorkspace.profile.uid}
+              currentUserName={userWorkspace.profile.displayName}
+              onAddResource={handleAddResource}
+              onDeleteResource={handleDeleteResource}
+              onAddBookmark={handleAddBookmark}
+              onDeleteBookmark={handleDeleteBookmark}
+            />
+          )}
+
+          {activeTab === 'tasks' && (
+            <TodoList
+              tasks={tasks}
+              onAddTask={handleAddTask}
+              onToggleTask={handleToggleTask}
+              onDeleteTask={handleDeleteTask}
+            />
+          )}
+
+          {activeTab === 'timetable' && (
+            <Timetable
+              timetable={userWorkspace.timetable}
+              onSaveSlot={handleSaveSlot}
+              onDeleteSlot={handleDeleteSlot}
+            />
+          )}
+
+          {activeTab === 'timer' && (
+            <FocusTimer
+              totalStudyMinutes={userWorkspace.profile.totalStudyMinutes}
+              sessionsCompleted={userWorkspace.profile.sessionsCompleted}
+              soundEnabled={userWorkspace.settings.soundEffects}
+              themeMode={effectiveThemeMode}
+              onLogStudyMinutes={handleLogStudyMinutes}
+            />
+          )}
+
+          {activeTab === 'calculator' && <Calculator />}
+
+          {activeTab === 'community' && (
+            <SocialCommunity
+              profile={userWorkspace.profile}
+              posts={posts}
+              stories={stories}
+              peers={peers}
+              postCommentsMap={postCommentsMap}
+              onSelectPostComments={handleSelectPostComments}
+              onCreatePost={handleCreatePost}
+              onDeletePost={handleDeletePost}
+              onToggleLike={handleToggleLike}
+              onToggleBookmarkPost={handleToggleBookmarkPost}
+              onAddComment={handleAddComment}
+              onCreateStory={handleCreateStory}
+              onMarkStoryViewed={handleMarkStoryViewed}
+              onToggleFollow={handleToggleFollow}
+            />
+          )}
+
+          {activeTab === 'messages' && (
+            <MessagesHub
+              profile={userWorkspace.profile}
+              peers={peers}
+              chats={chats}
+              groups={groups}
+              activeChatMessages={activeChatMessages}
+              activeGroupMessages={activeGroupMessages}
+              onSelectChat={setActiveChatId}
+              onSelectGroup={setActiveGroupId}
+              onStartDirectChat={handleStartDirectChat}
+              onSendDirectMessage={handleSendDirectMessage}
+              onSendGroupMessage={handleSendGroupMessage}
+              onCreateGroup={handleCreateGroup}
+              onJoinGroupByCode={handleJoinGroupByCode}
+              onUpdateGroupName={handleUpdateGroupName}
+              onToggleGroupAdmin={handleToggleGroupAdmin}
+            />
+          )}
+
+          {activeTab === 'profile' && (
+            <ProfileView
+              profile={userWorkspace.profile}
+              peers={peers}
+              onUpdateProfile={handleUpdateProfile}
+              onAddGalleryItem={handleAddGalleryItem}
+              onSignOut={() => void handleSignOut()}
+            />
+          )}
+
+          {/* Studies Library now includes Saved Study Links; separate Backups tab removed */}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              settings={userWorkspace.settings}
+              onUpdateSettings={handleUpdateSettings}
+              onResetSettings={handleResetSettings}
+            />
+          )}
+
+          {activeTab === 'admin' && isAdmin && (
+            <AdminOverview
+              peers={peers}
+              resources={mergedResources}
+              posts={posts}
+              groups={groups}
+              onDeleteResource={handleDeleteResource}
+              onDeletePost={handleDeletePost}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+
+      {/* 5-Slot Thumb-Friendly Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-[64px] pb-safe glass-surface-strong border-x-0 border-b-0 px-1.5 grid grid-cols-5 items-center gap-1"
+      >
+        {MOBILE_PRIMARY_NAV.map((item) => {
+          const Icon = item.icon;
+          const active = !drawerOpen && activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setDrawerOpen(false);
+                handleNavigate(item.id);
+              }}
+              className={`min-h-[48px] px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                active
+                  ? 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/30'
+                  : 'text-slate-500 dark:text-slate-400 border border-transparent hover:text-sky-700 dark:hover:text-sky-300'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="truncate max-w-full">{item.label}</span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setDrawerOpen((prev) => !prev)}
+          aria-expanded={drawerOpen}
+          className={`min-h-[48px] px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+            drawerOpen || SECONDARY_TABS.has(activeTab)
+              ? 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/30'
+              : 'text-slate-500 dark:text-slate-400 border border-transparent hover:text-sky-700 dark:hover:text-sky-300'
+          }`}
+        >
+          <Menu className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">All Tools</span>
+        </button>
+      </nav>
+
+      {/* Quick Tools & Global Search Drawer */}
+      <QuickToolsDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeTab={activeTab}
+        groups={drawerGroups}
+        resources={mergedResources}
+        tasks={tasks}
+        themeMode={effectiveThemeMode}
+        onToggleTheme={handleToggleTheme}
+        onNavigate={handleNavigate}
+        onQuickOpenStudies={handleQuickOpenStudies}
+        onSignOut={() => void handleSignOut()}
+      />
+
+      {/* First-Time Student Onboarding Modal (Age, O/L vs A/L, Stream & Subjects) */}
+      {!userWorkspace.profile.onboardingCompleted && (
+        <StudentOnboardingModal
+          profile={userWorkspace.profile}
+          onComplete={handleCompleteOnboarding}
+        />
+      )}
+    </div>
+  );
+}

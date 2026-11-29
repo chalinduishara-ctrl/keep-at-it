@@ -1,0 +1,55 @@
+/* මුළු පිටුවම scroll වීම වැළැක්වීම */
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, sans-serif;
+}
+
+/* වර්ණ තවත් පොහොසත් කළ Gradient පසුබිම */
+.app-background {
+  height: 100vh;
+  width: 100vw;
+  /* වම් පසට මඳක් තද Sky Blue සහ දකුණු පසට Soft Rose Pink */
+  background: linear-gradient(135deg, #7dd3fc 0%, #99d9f2 30%, #fbcfe8 100%);
+  position: relative;
+  display: flex;
+}
+
+/* පසුබිමට ගැඹුරක් දීමට Blobs */
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  z-index: 0;
+  opacity: 0.7;
+}
+.blob-1 { width: 500px; height: 500px; background: #38bdf8; top: -100px; left: -100px; }
+.blob-2 { width: 450px; height: 450px; background: #f472b6; bottom: -100px; right: -50px; }
+
+/* Header බුබුලට පැහැදිලි Glass Look එකක් */
+.welcome-glass-bubble {
+  background: rgba(255, 255, 255, 0.4) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.6) !important;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.05);
+}
+
+/* Content Area Scrolling */
+.scroll-content {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 10px;
+}
+.scroll-content::-webkit-scrollbar {
+  width: 0px;
+}
+
+/* Sidebar එකේ Icons වඩාත් පැහැදිලි කිරීමට */
+.sidebar-icon-container {
+  color: #1e293b; /* Dark Slate - මෙය Icons වලට contrast එක ලබා දෙයි */
+}

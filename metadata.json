@@ -1,0 +1,6 @@
+{
+  "name": "EduX — Smart Study & Scholar Workspace",
+  "description": "A clean glassmorphic academic workspace for O/L and A/L students featuring study notes, past papers, timetable, focus timer, task planner, and scholar community.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

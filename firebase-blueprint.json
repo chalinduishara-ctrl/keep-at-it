@@ -1,0 +1,500 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private scholar profile, preferences, timetable, and bookmarks owned strictly by a verified user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "age": {
+          "type": "number"
+        },
+        "studyLevel": {
+          "type": "string",
+          "enum": ["ol", "al"]
+        },
+        "selectedSubjects": {
+          "type": "array"
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "stream": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "totalStudyMinutes": {
+          "type": "number"
+        },
+        "sessionsCompleted": {
+          "type": "number"
+        },
+        "streakDays": {
+          "type": "number"
+        },
+        "following": {
+          "type": "array"
+        },
+        "gallery": {
+          "type": "array"
+        },
+        "timetable": {
+          "type": "object"
+        },
+        "bookmarks": {
+          "type": "array"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "stream", "totalStudyMinutes", "sessionsCompleted", "streakDays", "createdAt", "updatedAt"]
+    },
+    "PublicScholarProfile": {
+      "title": "PublicScholarProfile",
+      "description": "PII-free public profile card for community peer discovery and verified study leaderboard.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "stream": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "totalStudyMinutes": {
+          "type": "number"
+        },
+        "sessionsCompleted": {
+          "type": "number"
+        },
+        "followersCount": {
+          "type": "number"
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "publicProfile": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "stream", "totalStudyMinutes", "sessionsCompleted", "followersCount", "isOnline", "publicProfile", "updatedAt"]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "Personal study checklist item owned by a single verified scholar.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "text", "subject", "priority", "completed", "createdAt", "updatedAt"]
+    },
+    "StudyResource": {
+      "title": "StudyResource",
+      "description": "Shared O/L or A/L study note, formula sheet, or past paper solution.",
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": ["ol", "al"]
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["notes", "papers"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15000
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileType": {
+          "type": "string",
+          "enum": ["PDF Note", "Past Paper", "Formula Sheet", "Uploaded File"]
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["level", "subjectId", "subjectName", "category", "title", "summary", "content", "uploadedBy", "ownerId", "fileType", "createdAt", "updatedAt"]
+    },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "Community study post shared with verified scholars.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "userStream": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "subjectTag": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "likes": {
+          "type": "array"
+        },
+        "bookmarkedBy": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "userName", "userStream", "subjectTag", "text", "likes", "bookmarkedBy", "createdAt", "updatedAt"]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "Comment nested under a community study post.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "userName", "text", "createdAt"]
+    },
+    "StudyStory": {
+      "title": "StudyStory",
+      "description": "24-hour study milestone story item.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "userStream": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "accent": {
+          "type": "string",
+          "enum": ["sky", "indigo", "emerald", "amber"]
+        },
+        "viewers": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "userName", "userStream", "title", "caption", "accent", "viewers", "createdAt"]
+    },
+    "DirectChat": {
+      "title": "DirectChat",
+      "description": "Two-party direct chat container accessible only to participants.",
+      "type": "object",
+      "properties": {
+        "participants": {
+          "type": "array"
+        },
+        "participantNames": {
+          "type": "object"
+        },
+        "participantStreams": {
+          "type": "object"
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["participants", "participantNames", "lastMessageText", "createdAt", "updatedAt"]
+    },
+    "StudyGroup": {
+      "title": "StudyGroup",
+      "description": "Collaborative study group with join code, member roster, and admin list.",
+      "type": "object",
+      "properties": {
+        "displayId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "admins": {
+          "type": "array"
+        },
+        "memberIds": {
+          "type": "array"
+        },
+        "members": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["displayId", "name", "subject", "ownerId", "admins", "memberIds", "members", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a direct chat or study group.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderId", "senderName", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private scholar profile, timetable, bookmarks, and preferences"
+    },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicScholarProfile" },
+      "description": "PII-free public scholar discovery and leaderboard records"
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/StudyTask" },
+      "description": "Private study tasks owned by the authenticated user"
+    },
+    "/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/StudyResource" },
+      "description": "Shared O/L and A/L notes, formula sheets, and past papers"
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/SocialPost" },
+      "description": "Community feed posts"
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Post comments guarded by parent post existence"
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/StudyStory" },
+      "description": "24-hour study milestone stories"
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/DirectChat" },
+      "description": "1:1 scholar chat threads"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Direct chat messages guarded by participant membership"
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/StudyGroup" },
+      "description": "Study groups with join code and role hierarchy"
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Study group messages guarded by group membership"
+    }
+  }
+}

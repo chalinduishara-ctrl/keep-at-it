@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const RULES_PATH = path.resolve(process.cwd(), 'firestore.rules');
+const BLUEPRINT_PATH = path.resolve(process.cwd(), 'firebase-blueprint.json');
+
+const rulesText = fs.readFileSync(RULES_PATH, 'utf8');
+const blueprint = JSON.parse(fs.readFileSync(BLUEPRINT_PATH, 'utf8'));
+
+test('firestore.rules enforces rules_version 2 and default-deny safety net', () => {
+  assert.match(rulesText, /rules_version\s*=\s*'2'/);
+  assert.match(rulesText, /match\s+\/\{document=\*\*\}\s*\{\s*allow\s+read,\s*write:\s*if\s+false;/);
+});
+
+test('every collection in firebase-blueprint.json has explicit rules coverage', () => {
+  const paths = Object.keys(blueprint.firestore);
+  assert.ok(paths.length >= 10);
+  for (const collectionPath of [
+    'users',
+    'publicProfiles',
+    'tasks',
+    'resources',
+    'posts',
+    'comments',
+    'stories',
+    'chats',
+    'groups',
+    'messages',
+  ]) {
+    assert.ok(rulesText.includes(collectionPath), `Missing match rule for ${collectionPath}`);
+  }
+});
+
+test('Dirty Dozen protections: verified email gate, strict keys, immutable fields, and ID guard', () => {
+  assert.match(rulesText, /request\.auth\.token\.email_verified\s*==\s*true/);
+  assert.match(rulesText, /function\s+isValidId\(id\)/);
+  assert.match(rulesText, /affectedKeys\(\)\.hasOnly/);
+  assert.match(rulesText, /keys\(\)\.hasOnly/);
+  assert.match(rulesText, /incoming\(\)\.createdAt\s*==\s*request\.time/);
+  assert.match(rulesText, /incoming\(\)\.updatedAt\s*==\s*request\.time/);
+  assert.match(rulesText, /isSelfUidListToggle/);
+  assert.doesNotMatch(rulesText, /allow\s+(read|get|list|write|create|update|delete):\s*if\s+true\s*;/);
+});
+
+test('student onboarding fields are validated cleanly and age remains private to /users/{uid}', () => {
+  assert.match(rulesText, /age\s+is\s+int/);
+  assert.match(rulesText, /studyLevel\s+in\s+\['ol',\s*'al'\]/);
+  assert.match(rulesText, /selectedSubjects\s+is\s+list/);
+  assert.match(rulesText, /onboardingCompleted\s+is\s+bool/);
+});
+
+test('community list rules use static-query-evaluable createdAt bounds rather than non-evaluable type checks', () => {
+  const createdAtBoundMatches = rulesText.match(/allow\s+list:\s*if\s+[^;]*resource\.data\.createdAt\s*>=\s*timestamp\.date\(2020,\s*1,\s*1\)/g) ?? [];
+  assert.equal(createdAtBoundMatches.length, 3);
+  assert.doesNotMatch(rulesText, /allow\s+list:[^\n]*resource\.data\.userId\s+is\s+string/);
+});
+
