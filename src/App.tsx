@@ -29,6 +29,12 @@ import {
   testConnection,
 } from './lib/firebase';
 import {
+  fetchBackendAffirmations,
+  fetchBackendCatalog,
+  validateFocusSessionOnBackend,
+  verifyBackendSession,
+} from './lib/apiClient';
+import {
   addCommentInDb,
   addGalleryItemInDb,
   createGroupInDb,
@@ -323,6 +329,9 @@ export default function App() {
     const startSync = async () => {
       try {
         void testConnection();
+        void verifyBackendSession().catch(() => {});
+        void fetchBackendCatalog().catch(() => {});
+        void fetchBackendAffirmations().catch(() => {});
         await ensureUserWorkspace(authUser);
         if (cancelled) return;
 
@@ -499,10 +508,17 @@ export default function App() {
     void runDbAction(() => deleteResourceInDb(id));
   };
 
-  // Focus timer progress sync
+  // Focus timer progress sync (validated by backend API bounds & rate limiter)
   const handleLogStudyMinutes = (minutes: number, completeSession = false) => {
     if (!authUser) return;
-    void runDbAction(() => logStudyMinutesInDb(authUser.uid, minutes, completeSession));
+    void runDbAction(async () => {
+      const validated = await validateFocusSessionOnBackend(minutes, completeSession);
+      await logStudyMinutesInDb(
+        authUser.uid,
+        validated.acceptedMinutes,
+        validated.completeSession
+      );
+    });
   };
 
   // Community handlers

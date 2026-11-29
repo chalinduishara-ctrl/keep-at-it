@@ -273,7 +273,8 @@ service cloud.firestore {
 
     // --- Public Scholar Profiles (Zero PII) ---
     match /publicProfiles/{uid} {
-      allow get: if isValidId(uid) && isVerifiedUser();
+      allow get: if isValidId(uid) && isVerifiedUser() &&
+        (uid == request.auth.uid || (resource != null && resource.data.publicProfile == true) || isAdmin());
       allow list: if isVerifiedUser() && (resource.data.publicProfile == true || resource.data.uid == request.auth.uid || isAdmin());
       allow create: if isValidId(uid) && isOwner(uid) &&
         isValidPublicProfile(incoming()) &&

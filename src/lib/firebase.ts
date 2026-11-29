@@ -22,6 +22,11 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
+const firestoreDatabaseId =
+  firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
+    ? firebaseConfig.firestoreDatabaseId
+    : undefined;
+
 function createFirestoreClient(firebaseApp: FirebaseApp): Firestore {
   try {
     return initializeFirestore(
@@ -31,10 +36,12 @@ function createFirestoreClient(firebaseApp: FirebaseApp): Firestore {
           tabManager: persistentMultipleTabManager(),
         }),
       },
-      firebaseConfig.firestoreDatabaseId
+      firestoreDatabaseId
     );
   } catch {
-    return getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
+    return firestoreDatabaseId
+      ? getFirestore(firebaseApp, firestoreDatabaseId)
+      : getFirestore(firebaseApp);
   }
 }
 
