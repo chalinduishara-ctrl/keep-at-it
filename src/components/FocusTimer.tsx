@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import type { ThemeMode } from '../types/edux';
+import { AL_SUBJECTS, OL_SUBJECTS } from '../data/seedData';
+import type { StudyLevel, ThemeMode } from '../types/edux';
 import { formatTimerSeconds } from '../utils/studyStats';
 
 interface FocusTimerProps {
@@ -8,6 +9,8 @@ interface FocusTimerProps {
   sessionsCompleted: number;
   soundEnabled: boolean;
   themeMode?: ThemeMode;
+  selectedSubjects?: string[];
+  studyLevel?: StudyLevel;
   onLogStudyMinutes: (minutes: number, completeSession?: boolean) => void;
 }
 
@@ -44,18 +47,46 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
   sessionsCompleted,
   soundEnabled,
   themeMode = 'light',
+  selectedSubjects = [],
+  studyLevel,
   onLogStudyMinutes,
 }) => {
+  const subjectOptions = useMemo(() => {
+    const allCatalog = studyLevel === 'ol'
+      ? [...OL_SUBJECTS, ...AL_SUBJECTS]
+      : [...AL_SUBJECTS, ...OL_SUBJECTS];
+    const selectedNames = selectedSubjects
+      .map((id) => allCatalog.find((s) => s.id === id)?.name)
+      .filter((name): name is string => Boolean(name));
+    const levelNames = (studyLevel === 'ol' ? OL_SUBJECTS : AL_SUBJECTS).map((s) => s.name);
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const name of [...selectedNames, ...levelNames, 'O/L Revision', 'General']) {
+      if (!seen.has(name)) {
+        seen.add(name);
+        ordered.push(name);
+      }
+    }
+    return ordered;
+  }, [selectedSubjects, studyLevel]);
+
   const [selectedPreset, setSelectedPreset] = useState(PRESETS[0]);
   const [totalSeconds, setTotalSeconds] = useState(PRESETS[0].minutes * 60);
   const [secondsLeft, setSecondsLeft] = useState(PRESETS[0].minutes * 60);
   const [isRunning, setIsRunning] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
-  const [subject, setSubject] = useState('Physics');
+  const [subject, setSubject] = useState(() => subjectOptions[0] ?? 'General');
   const [localSound, setLocalSound] = useState(soundEnabled);
   const [sessionLoggedMinutes, setSessionLoggedMinutes] = useState(0);
   const elapsedThisMinuteRef = useRef(0);
   const logStudyMinutesRef = useRef(onLogStudyMinutes);
+
+  useEffect(() => {
+    const first = subjectOptions[0];
+    if (first && !isRunning && (!subjectOptions.includes(subject) || subject === 'Physics')) {
+      setSubject(first);
+    }
+  }, [subjectOptions, isRunning]);
 
   useEffect(() => {
     logStudyMinutesRef.current = onLogStudyMinutes;
@@ -192,18 +223,11 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
               onChange={(e) => setSubject(e.target.value)}
               className="min-h-[40px] flex-1 sm:flex-initial bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none"
             >
-              <option value="Physics">Physics</option>
-              <option value="Combined Maths">Combined Maths</option>
-              <option value="Chemistry">Chemistry</option>
-              <option value="Biology">Biology</option>
-              <option value="ICT">ICT</option>
-              <option value="Accounting">Accounting</option>
-              <option value="Economics">Economics</option>
-              <option value="Engineering Tech">Engineering Tech</option>
-              <option value="Mathematics">O/L Mathematics</option>
-              <option value="Science">O/L Science</option>
-              <option value="O/L Revision">O/L Revision</option>
-              <option value="General">General</option>
+              {subjectOptions.map((sub) => (
+                <option key={sub} value={sub}>
+                  {sub}
+                </option>
+              ))}
             </select>
           </div>
         </div>

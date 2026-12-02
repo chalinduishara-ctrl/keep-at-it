@@ -50,6 +50,14 @@
     font-variant-numeric: tabular-nums;
   }
 
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }

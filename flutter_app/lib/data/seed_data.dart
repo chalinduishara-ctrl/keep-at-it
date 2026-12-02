@@ -95,6 +95,40 @@ const List<String> defaultOlSubjectIds = [
   'ol_ict',
 ];
 
+List<String> buildOrderedSubjectNames(
+  List<String> selectedSubjectIds,
+  StudyLevel? studyLevel, {
+  List<String> extraFallbacks = const [],
+}) {
+  final allCatalog = studyLevel == StudyLevel.ol
+      ? [...olSubjects, ...alSubjects]
+      : [...alSubjects, ...olSubjects];
+
+  final seen = <String>{};
+  final ordered = <String>[];
+
+  void addIfUnique(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isNotEmpty && seen.add(trimmed)) {
+      ordered.add(trimmed);
+    }
+  }
+
+  for (final id in selectedSubjectIds) {
+    final match = allCatalog.where((s) => s.id == id).firstOrNull;
+    if (match != null) addIfUnique(match.name);
+  }
+
+  final levelCatalog = studyLevel == StudyLevel.ol ? olSubjects : alSubjects;
+  for (final s in levelCatalog) {
+    addIfUnique(s.name);
+  }
+  for (final extra in extraFallbacks) {
+    addIfUnique(extra);
+  }
+  return ordered;
+}
+
 const AppSettings defaultAppSettings = AppSettings(
   compactMode: false,
   soundEffects: true,

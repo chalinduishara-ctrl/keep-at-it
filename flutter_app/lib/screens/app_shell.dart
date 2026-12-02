@@ -71,6 +71,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   final ScrollController _mainScrollCtrl = ScrollController();
+  bool _sidebarCollapsed = false;
 
   @override
   void dispose() {
@@ -172,6 +173,8 @@ class _AppShellState extends State<AppShell> {
       case NavTab.tasks:
         return TodoListScreen(
           tasks: c.tasks,
+          selectedSubjects: c.profile.selectedSubjects,
+          studyLevel: c.profile.studyLevel,
           onAddTask: c.addTask,
           onToggleTask: c.toggleTask,
           onUpdateTask: c.updateTask,
@@ -181,14 +184,20 @@ class _AppShellState extends State<AppShell> {
       case NavTab.timetable:
         return TimetableScreen(
           timetable: c.timetable,
+          selectedSubjects: c.profile.selectedSubjects,
+          studyLevel: c.profile.studyLevel,
+          tasks: c.tasks,
           onSaveSlot: c.saveTimetableSlot,
           onDeleteSlot: c.deleteTimetableSlot,
+          onReplaceTimetable: c.replaceTimetable,
         );
       case NavTab.timer:
         return FocusTimerScreen(
           totalStudyMinutes: c.profile.totalStudyMinutes,
           sessionsCompleted: c.profile.sessionsCompleted,
           soundEffects: c.settings.soundEffects,
+          selectedSubjects: c.profile.selectedSubjects,
+          studyLevel: c.profile.studyLevel,
           onLogStudyMinutes: c.logStudyMinutes,
           onToggleSound: () => c.updateSettings(
             c.settings.copyWith(soundEffects: !c.settings.soundEffects),
@@ -289,7 +298,7 @@ class _AppShellState extends State<AppShell> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mq = MediaQuery.of(context);
     final width = mq.size.width;
-    final topPad = mq.padding.top;
+    final topPad = mq.padding.top > mq.viewPadding.top ? mq.padding.top : mq.viewPadding.top;
     final bottomPad = mq.padding.bottom;
     final isDesktop = width >= 960;
     final isTabletUp = width >= 720;
@@ -306,8 +315,6 @@ class _AppShellState extends State<AppShell> {
       ),
     ];
 
-    final isHome = c.activeTab == NavTab.edux;
-
     return Scaffold(
       body: Stack(
         children: [
@@ -321,20 +328,19 @@ class _AppShellState extends State<AppShell> {
 
           Column(
             children: [
-              // Frosted Top Brand Bar — shown ONLY on Home (other pages reclaim this top space)
-              if (isHome)
-                GlassSurface(
-                  variant: GlassVariant.strong,
-                  borderRadius: 0,
-                  showSpecularRim: false,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: isDark
-                          ? Colors.white.withOpacity(0.10)
-                          : EduxColors.sky200.withOpacity(0.80),
-                    ),
+              // Frosted Top Brand Bar — visible on ALL screens to keep camera-bump & notch clearance consistent
+              GlassSurface(
+                variant: GlassVariant.strong,
+                borderRadius: 0,
+                showSpecularRim: false,
+                border: Border(
+                  bottom: BorderSide(
+                    color: isDark
+                        ? Colors.white.withOpacity(0.10)
+                        : EduxColors.sky200.withOpacity(0.80),
                   ),
-                  padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 8),
+                ),
+                padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 8),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1400),
@@ -476,63 +482,160 @@ class _AppShellState extends State<AppShell> {
                         children: [
                           if (isDesktop) ...[
                             Padding(
-                              padding: EdgeInsets.only(
-                                top: isHome ? 16 : (topPad + 12),
-                                bottom: 16,
-                              ),
-                              child: SizedBox(
-                                width: 248,
+                              padding: const EdgeInsets.only(top: 16, bottom: 16),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                curve: Curves.easeOutCubic,
+                                width: _sidebarCollapsed ? 74 : 248,
                                 child: GlassSurface(
                                   borderRadius: 24,
-                                  padding: const EdgeInsets.all(14),
+                                  padding: EdgeInsets.all(_sidebarCollapsed ? 10 : 14),
                                   child: ListView(
                                     children: [
-                                      InkWell(
-                                        borderRadius: BorderRadius.circular(12),
-                                        onTap: _openQuickToolsDrawer,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 10,
-                                          ),
-                                          decoration: BoxDecoration(
+                                      if (_sidebarCollapsed) ...[
+                                        Tooltip(
+                                          message: 'Expand navigation bar',
+                                          child: InkWell(
                                             borderRadius: BorderRadius.circular(12),
-                                            color: isDark
-                                                ? EduxColors.slate900.withOpacity(0.70)
-                                                : Colors.white.withOpacity(0.92),
-                                            border: Border.all(
-                                              color: isDark
-                                                  ? Colors.white.withOpacity(0.14)
-                                                  : EduxColors.sky200,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.search_rounded,
-                                                size: 16,
+                                            onTap: () => setState(() => _sidebarCollapsed = false),
+                                            child: Container(
+                                              height: 40,
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                borderRadius: BorderRadius.circular(12),
+                                                color: isDark
+                                                    ? EduxColors.slate900.withOpacity(0.70)
+                                                    : Colors.white.withOpacity(0.92),
+                                                border: Border.all(
+                                                  color: isDark
+                                                      ? Colors.white.withOpacity(0.14)
+                                                      : EduxColors.sky200,
+                                                ),
+                                              ),
+                                              child: Icon(
+                                                Icons.chevron_right_rounded,
+                                                size: 20,
                                                 color: isDark
                                                     ? EduxColors.sky400
                                                     : EduxColors.sky600,
                                               ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  'Find tools & notes...',
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: EduxText.body(
-                                                    fontSize: 12.5,
-                                                    fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Tooltip(
+                                          message: 'Find tools & notes',
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(12),
+                                            onTap: _openQuickToolsDrawer,
+                                            child: Container(
+                                              height: 40,
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                borderRadius: BorderRadius.circular(12),
+                                                color: isDark
+                                                    ? EduxColors.slate900.withOpacity(0.70)
+                                                    : Colors.white.withOpacity(0.92),
+                                                border: Border.all(
+                                                  color: isDark
+                                                      ? Colors.white.withOpacity(0.14)
+                                                      : EduxColors.sky200,
+                                                ),
+                                              ),
+                                              child: Icon(
+                                                Icons.search_rounded,
+                                                size: 18,
+                                                color: isDark
+                                                    ? EduxColors.sky400
+                                                    : EduxColors.sky600,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ] else
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: InkWell(
+                                                borderRadius: BorderRadius.circular(12),
+                                                onTap: _openQuickToolsDrawer,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 12,
+                                                    vertical: 10,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    color: isDark
+                                                        ? EduxColors.slate900.withOpacity(0.70)
+                                                        : Colors.white.withOpacity(0.92),
+                                                    border: Border.all(
+                                                      color: isDark
+                                                          ? Colors.white.withOpacity(0.14)
+                                                          : EduxColors.sky200,
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    children: [
+                                                      Icon(
+                                                        Icons.search_rounded,
+                                                        size: 16,
+                                                        color: isDark
+                                                            ? EduxColors.sky400
+                                                            : EduxColors.sky600,
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      Expanded(
+                                                        child: Text(
+                                                          'Find tools...',
+                                                          overflow: TextOverflow.ellipsis,
+                                                          style: EduxText.body(
+                                                            fontSize: 12.5,
+                                                            fontWeight: FontWeight.w600,
+                                                            color: isDark
+                                                                ? EduxColors.slate300
+                                                                : EduxColors.slate600,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Tooltip(
+                                              message: 'Collapse navigation bar',
+                                              child: InkWell(
+                                                borderRadius: BorderRadius.circular(12),
+                                                onTap: () => setState(() => _sidebarCollapsed = true),
+                                                child: Container(
+                                                  width: 40,
+                                                  height: 40,
+                                                  alignment: Alignment.center,
+                                                  decoration: BoxDecoration(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    color: isDark
+                                                        ? EduxColors.slate900.withOpacity(0.70)
+                                                        : Colors.white.withOpacity(0.92),
+                                                    border: Border.all(
+                                                      color: isDark
+                                                          ? Colors.white.withOpacity(0.14)
+                                                          : EduxColors.sky200,
+                                                    ),
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.chevron_left_rounded,
+                                                    size: 20,
                                                     color: isDark
                                                         ? EduxColors.slate300
                                                         : EduxColors.slate600,
                                                   ),
                                                 ),
                                               ),
-                                            ],
-                                          ),
+                                            ),
+                                          ],
                                         ),
-                                      ),
                                       const SizedBox(height: 14),
                                       for (var gi = 0; gi < sidebarGroups.length; gi++) ...[
                                         if (gi > 0)
@@ -545,90 +648,112 @@ class _AppShellState extends State<AppShell> {
                                                   : EduxColors.sky200.withOpacity(0.7),
                                             ),
                                           ),
-                                        Padding(
-                                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-                                          child: Text(
-                                            sidebarGroups[gi].title.toUpperCase(),
-                                            style: EduxText.mono(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: 0.9,
-                                              color: isDark
-                                                  ? EduxColors.slate400
-                                                  : EduxColors.sky700.withOpacity(0.85),
+                                        if (!_sidebarCollapsed)
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+                                            child: Text(
+                                              sidebarGroups[gi].title,
+                                              style: EduxText.body(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: isDark
+                                                    ? EduxColors.slate400
+                                                    : EduxColors.sky700.withOpacity(0.9),
+                                              ),
                                             ),
                                           ),
-                                        ),
                                         ...sidebarGroups[gi].items.map((item) {
                                           final active = c.activeTab == item.id;
                                           final count = _itemCount(item.id);
                                           return Padding(
                                             padding: const EdgeInsets.only(bottom: 3),
-                                            child: InkWell(
-                                              borderRadius: BorderRadius.circular(12),
-                                              onTap: () => _navigate(item.id),
-                                              child: Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 12,
-                                                  vertical: 10,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  borderRadius: BorderRadius.circular(12),
-                                                  color: active
-                                                      ? (isDark
-                                                          ? EduxColors.sky400
-                                                          : EduxColors.sky600)
-                                                      : Colors.transparent,
-                                                ),
-                                                child: Row(
-                                                  children: [
-                                                    Icon(
-                                                      item.icon,
-                                                      size: 17,
-                                                      color: active
-                                                          ? (isDark
-                                                              ? EduxColors.slate950
-                                                              : Colors.white)
-                                                          : (isDark
-                                                              ? EduxColors.sky400
-                                                              : EduxColors.sky600),
-                                                    ),
-                                                    const SizedBox(width: 10),
-                                                    Expanded(
-                                                      child: Text(
-                                                        item.label,
-                                                        overflow: TextOverflow.ellipsis,
-                                                        style: EduxText.body(
-                                                          fontSize: 13.5,
-                                                          fontWeight: active
-                                                              ? FontWeight.w700
-                                                              : FontWeight.w600,
+                                            child: Tooltip(
+                                              message: _sidebarCollapsed
+                                                  ? (count != null
+                                                      ? '${item.label} ($count)'
+                                                      : item.label)
+                                                  : '',
+                                              child: InkWell(
+                                                borderRadius: BorderRadius.circular(12),
+                                                onTap: () => _navigate(item.id),
+                                                child: Container(
+                                                  padding: EdgeInsets.symmetric(
+                                                    horizontal: _sidebarCollapsed ? 0 : 12,
+                                                    vertical: 10,
+                                                  ),
+                                                  alignment: _sidebarCollapsed
+                                                      ? Alignment.center
+                                                      : Alignment.centerLeft,
+                                                  decoration: BoxDecoration(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    color: active
+                                                        ? (isDark
+                                                            ? EduxColors.sky400
+                                                            : EduxColors.sky600)
+                                                        : Colors.transparent,
+                                                  ),
+                                                  child: _sidebarCollapsed
+                                                      ? Icon(
+                                                          item.icon,
+                                                          size: 19,
                                                           color: active
                                                               ? (isDark
                                                                   ? EduxColors.slate950
                                                                   : Colors.white)
                                                               : (isDark
-                                                                  ? EduxColors.slate200
-                                                                  : EduxColors.slate700),
+                                                                  ? EduxColors.sky400
+                                                                  : EduxColors.sky600),
+                                                        )
+                                                      : Row(
+                                                          children: [
+                                                            Icon(
+                                                              item.icon,
+                                                              size: 17,
+                                                              color: active
+                                                                  ? (isDark
+                                                                      ? EduxColors.slate950
+                                                                      : Colors.white)
+                                                                  : (isDark
+                                                                      ? EduxColors.sky400
+                                                                      : EduxColors.sky600),
+                                                            ),
+                                                            const SizedBox(width: 10),
+                                                            Expanded(
+                                                              child: Text(
+                                                                item.label,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                style: EduxText.body(
+                                                                  fontSize: 13.5,
+                                                                  fontWeight: active
+                                                                      ? FontWeight.w700
+                                                                      : FontWeight.w600,
+                                                                  color: active
+                                                                      ? (isDark
+                                                                          ? EduxColors.slate950
+                                                                          : Colors.white)
+                                                                      : (isDark
+                                                                          ? EduxColors.slate200
+                                                                          : EduxColors.slate700),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            if (count != null)
+                                                              Text(
+                                                                '$count',
+                                                                style: EduxText.mono(
+                                                                  fontSize: 11.5,
+                                                                  fontWeight: FontWeight.w700,
+                                                                  color: active
+                                                                      ? (isDark
+                                                                          ? EduxColors.slate950
+                                                                          : EduxColors.sky100)
+                                                                      : (isDark
+                                                                          ? EduxColors.slate400
+                                                                          : EduxColors.sky700),
+                                                                ),
+                                                              ),
+                                                          ],
                                                         ),
-                                                      ),
-                                                    ),
-                                                    if (count != null)
-                                                      Text(
-                                                        '$count',
-                                                        style: EduxText.mono(
-                                                          fontSize: 11.5,
-                                                          fontWeight: FontWeight.w700,
-                                                          color: active
-                                                              ? (isDark
-                                                                  ? EduxColors.slate950
-                                                                  : EduxColors.sky100)
-                                                              : (isDark
-                                                                  ? EduxColors.slate400
-                                                                  : EduxColors.sky700),
-                                                        ),
-                                                      ),
-                                                  ],
                                                 ),
                                               ),
                                             ),
@@ -648,8 +773,8 @@ class _AppShellState extends State<AppShell> {
                             child: SingleChildScrollView(
                               controller: _mainScrollCtrl,
                               padding: EdgeInsets.only(
-                                top: isHome ? 14 : (topPad + 10),
-                                bottom: isTabletUp ? (28 + bottomPad) : 22,
+                                top: 14,
+                                bottom: isDesktop ? (28 + bottomPad) : 22,
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -713,8 +838,8 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
 
-              // Mobile 5-slot Frosted Bottom Navigation Bar (safe bottom inset included)
-              if (!isTabletUp)
+              // Mobile/Tablet 5-slot Frosted Bottom Navigation Bar (shown whenever desktop sidebar is hidden)
+              if (!isDesktop)
                 GlassSurface(
                   variant: GlassVariant.strong,
                   borderRadius: 0,

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
 import '../utils/study_stats.dart';
@@ -64,7 +65,7 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
   final Map<String, TextEditingController> _commentCtrls = {};
   final Set<String> _expandedPostIds = {};
 
-  String _subjectTag = 'Physics';
+  late String _subjectTag;
   String? _postImageDataUrl;
   String _postError = '';
 
@@ -72,6 +73,27 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
   bool _storyPlaying = true;
   double _storyProgress = 0.0;
   Timer? _storyTimer;
+
+  List<String> get _subjectTagOptions => buildOrderedSubjectNames(
+        widget.profile.selectedSubjects,
+        widget.profile.studyLevel,
+        extraFallbacks: const ['O/L General', 'General'],
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _subjectTag = _subjectTagOptions.first;
+  }
+
+  @override
+  void didUpdateWidget(covariant SocialCommunityScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final opts = _subjectTagOptions;
+    if (!opts.contains(_subjectTag)) {
+      _subjectTag = opts.first;
+    }
+  }
 
   @override
   void dispose() {
@@ -685,25 +707,11 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
                               SizedBox(
                                 width: 168,
                                 child: EduxDropdown<String>(
-                                  value: _subjectTag,
+                                  value: _subjectTagOptions.contains(_subjectTag)
+                                      ? _subjectTag
+                                      : _subjectTagOptions.first,
                                   isExpanded: true,
-                                  items: const [
-                                    'Physics',
-                                    'Combined Maths',
-                                    'Chemistry',
-                                    'Biology',
-                                    'ICT',
-                                    'Accounting',
-                                    'Economics',
-                                    'Engineering Tech',
-                                    'Mathematics',
-                                    'Science',
-                                    'Sinhala Language',
-                                    'English Language',
-                                    'History',
-                                    'O/L General',
-                                    'General',
-                                  ]
+                                  items: _subjectTagOptions
                                       .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                                       .toList(),
                                   onChanged: (v) {

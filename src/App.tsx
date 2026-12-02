@@ -12,6 +12,8 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   Shield,
@@ -50,6 +52,7 @@ import {
   deleteTaskInDb,
   ensureDirectChatInDb,
   ensureUserWorkspace,
+  getServerAdjustedNowMs,
   joinGroupByCodeInDb,
   logStudyMinutesInDb,
   markStoryViewedInDb,
@@ -58,7 +61,7 @@ import {
   saveTimetableMapInDb,
   sendDirectMessageInDb,
   sendGroupMessageInDb,
-  setScholarOffline,
+  setScholarPresenceInDb,
   subscribeChatMessages,
   subscribeDirectChats,
   subscribeGroupMessages,
@@ -81,6 +84,12 @@ import {
   updateUserLocationInDb,
   type LiveWorkspaceData,
 } from './lib/eduxFirestore';
+import {
+  canBroadcastOnlineStatus,
+  PRESENCE_HEARTBEAT_MS,
+  PRESENCE_REFRESH_TICK_MS,
+  resolveEffectivePeers,
+} from './utils/presence';
 import { BLUEPRINT_LIMITS, isAdminEmail, sanitizeBoundedText, sanitizePhotoUrl } from './lib/validation';
 import type {
   AppSettings,
@@ -237,6 +246,7 @@ export default function App() {
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [stories, setStories] = useState<StoryItem[]>([]);
   const [peers, setPeers] = useState<PeerScholar[]>([]);
+  const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [groups, setGroups] = useState<StudyGroup[]>([]);
 
@@ -253,7 +263,26 @@ export default function App() {
   const [studiesInitialSubjectId, setStudiesInitialSubjectId] = useState<string | null>(null);
   const [pendingChatId, setPendingChatId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('doatit_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('doatit_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
 
   const mainContentRef = useRef<HTMLElement | null>(null);
 
@@ -417,17 +446,85 @@ export default function App() {
 
     void startSync();
 
-    const handleBeforeUnload = () => {
-      void setScholarOffline(uid);
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
     return () => {
       cancelled = true;
-      window.removeEventListener('beforeunload', handleBeforeUnload);
       unsubs.forEach((fn) => fn());
     };
   }, [authUser, showCleanError]);
+
+  // Real-time online/offline presence heartbeat + browser lifecycle/network listeners
+  useEffect(() => {
+    if (!authUser || !workspaceSynced) return;
+    const uid = authUser.uid;
+    const isPublic = userWorkspace.settings.publicProfile;
+    const showOnline = userWorkspace.settings.showOnlineStatus;
+    let lastSentOnline: boolean | null = null;
+
+    const computeOnline = () =>
+      canBroadcastOnlineStatus({
+        isSignedIn: true,
+        workspaceSynced: true,
+        publicProfile: isPublic,
+        showOnlineStatus: showOnline,
+        isPageVisible: document.visibilityState === 'visible',
+        isNetworkOnline: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+      });
+
+    const pushPresence = (force = false, explicitOnline?: boolean) => {
+      const targetOnline = explicitOnline ?? computeOnline();
+      if (!force && lastSentOnline === targetOnline) return;
+      lastSentOnline = targetOnline;
+      void setScholarPresenceInDb(uid, targetOnline);
+    };
+
+    // Immediately announce accurate online/offline state on sync or privacy toggle
+    pushPresence(true);
+
+    const handleVisibilityOrNetwork = () => {
+      pushPresence(false);
+    };
+
+    const handleOfflineNetwork = () => {
+      pushPresence(true, false);
+    };
+
+    const handlePageHide = () => {
+      pushPresence(true, false);
+    };
+
+    const heartbeatId = window.setInterval(() => {
+      if (computeOnline()) {
+        pushPresence(true, true);
+      } else if (lastSentOnline !== false) {
+        pushPresence(true, false);
+      }
+    }, PRESENCE_HEARTBEAT_MS);
+
+    const refreshTickId = window.setInterval(() => {
+      setPresenceNowMs(getServerAdjustedNowMs());
+    }, PRESENCE_REFRESH_TICK_MS);
+
+    document.addEventListener('visibilitychange', handleVisibilityOrNetwork);
+    window.addEventListener('online', handleVisibilityOrNetwork);
+    window.addEventListener('offline', handleOfflineNetwork);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handlePageHide);
+
+    return () => {
+      window.clearInterval(heartbeatId);
+      window.clearInterval(refreshTickId);
+      document.removeEventListener('visibilitychange', handleVisibilityOrNetwork);
+      window.removeEventListener('online', handleVisibilityOrNetwork);
+      window.removeEventListener('offline', handleOfflineNetwork);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handlePageHide);
+    };
+  }, [
+    authUser,
+    workspaceSynced,
+    userWorkspace.settings.publicProfile,
+    userWorkspace.settings.showOnlineStatus,
+  ]);
 
   // On-demand listener for active 1:1 chat messages
   useEffect(() => {
@@ -468,8 +565,13 @@ export default function App() {
     ];
   }, [liveResources]);
 
+  const effectivePeers = useMemo(() => {
+    void presenceNowMs;
+    return resolveEffectivePeers(peers, getServerAdjustedNowMs());
+  }, [peers, presenceNowMs]);
+
   const enrichedChats = useMemo(() => {
-    const peerById = new Map(peers.map((p) => [p.uid, p]));
+    const peerById = new Map(effectivePeers.map((p) => [p.uid, p]));
     return chats.map((chat) => {
       const peer = peerById.get(chat.peerId);
       return {
@@ -478,7 +580,7 @@ export default function App() {
         peerLocationLabel: peer?.locationLabel,
       };
     });
-  }, [chats, peers]);
+  }, [chats, effectivePeers]);
 
   const isAdmin = isAdminEmail(userWorkspace.profile.email || authUser?.email);
 
@@ -513,7 +615,7 @@ export default function App() {
 
   const handleSignOut = async () => {
     if (authUser) {
-      await setScholarOffline(authUser.uid);
+      await setScholarPresenceInDb(authUser.uid, false);
     }
     await signOutFirebase();
     setActiveTab('edux');
@@ -577,6 +679,14 @@ export default function App() {
     void runDbAction(() => saveTimetableMapInDb(authUser.uid, nextTimetable));
   };
 
+  const handleReplaceTimetable = (nextTimetable: Record<string, TimetableSlot>) => {
+    if (!authUser) return;
+    // Enforce Firestore's 105-entry timetable map ceiling safely
+    const entries = Object.entries(nextTimetable).slice(0, 100);
+    const capped = Object.fromEntries(entries);
+    void runDbAction(() => saveTimetableMapInDb(authUser.uid, capped));
+  };
+
   // Academic Library handlers
   const handleAddResource = (resource: StudyResource) => {
     if (!authUser) return;
@@ -629,11 +739,12 @@ export default function App() {
   };
 
   const handleDeletePost = (postId: string) => {
+    if (!postId || postId.startsWith('post-')) return;
     void runDbAction(() => deletePostInDb(postId));
   };
 
   const handleToggleLike = (postId: string) => {
-    if (!authUser) return;
+    if (!authUser || !postId || postId.startsWith('post-')) return;
     const post = posts.find((p) => p.id === postId);
     if (!post) return;
     void runDbAction(() =>
@@ -642,7 +753,7 @@ export default function App() {
   };
 
   const handleToggleBookmarkPost = (postId: string) => {
-    if (!authUser) return;
+    if (!authUser || !postId || postId.startsWith('post-')) return;
     const post = posts.find((p) => p.id === postId);
     if (!post) return;
     void runDbAction(() =>
@@ -651,7 +762,7 @@ export default function App() {
   };
 
   const handleAddComment = (postId: string, text: string) => {
-    if (!authUser) return;
+    if (!authUser || !postId || postId.startsWith('post-')) return;
     void runDbAction(() =>
       addCommentInDb(postId, authUser.uid, userWorkspace.profile.displayName, text)
     );
@@ -914,121 +1025,167 @@ export default function App() {
         themeMode={effectiveThemeMode}
       />
 
-      {/* Top Bar (Strict 3-Zone Contract) - Shown only on Home so feature workspaces keep full height */}
-      {activeTab === 'edux' && (
-        <header className="shrink-0 z-30 glass-surface border-x-0 border-t-0 transform-gpu">
-          <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
-            {/* Zone 1: Single-element brand wordmark */}
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={() => handleNavigate('edux')}
-                className="min-h-[44px] text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer flex items-center"
-              >
-                Do <span className="text-sky-600 dark:text-sky-400">at it</span>
-              </button>
-            </div>
-
-            {/* Zone 2: 5 concise single-line nav links */}
-            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium">
-              {([
-                { id: 'edux', label: 'Workspace' },
-                { id: 'studies', label: 'Studies' },
-                { id: 'community', label: 'Community' },
-                { id: 'messages', label: 'Messages' },
-                { id: 'profile', label: 'Profile' },
-              ] as Array<{ id: NavTab; label: string }>).map((link) => {
-                const active = activeTab === link.id;
-                return (
-                  <button
-                    key={link.id}
-                    type="button"
-                    onClick={() => handleNavigate(link.id)}
-                    className={`py-1 whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
-                      active
-                        ? 'text-sky-700 dark:text-sky-300 border-sky-600 dark:border-sky-400 font-semibold'
-                        : 'text-slate-600 dark:text-slate-300 border-transparent hover:text-sky-700 dark:hover:text-sky-300'
-                    }`}
-                  >
-                    {link.label}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Zone 3: Quick Find + theme switcher + sign out + primary CTA */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Find tools, subjects, and notes"
-                title="Find tools & notes (Ctrl+K)"
-                className="min-h-[40px] px-3 rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Search className="w-4 h-4 shrink-0" />
-                <span>Find</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleTheme}
-                aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-                title={isDark ? 'Switch to Light Glass' : 'Switch to Dark Glass'}
-                className="min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer"
-              >
-                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                aria-label="Sign out"
-                title="Sign out"
-                className="hidden sm:inline-flex min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 items-center justify-center transition-colors cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleNavigate('timer')}
-                className="hidden sm:inline-flex min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap shrink-0 items-center shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 transition-colors cursor-pointer"
-              >
-                Focus Timer
-              </button>
-            </div>
+      {/* Persistent Do at it Top Bar (Shown on all views with safe camera-cutout clearance) */}
+      <header className="shrink-0 z-30 pt-safe glass-surface border-x-0 border-t-0 transform-gpu">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
+          {/* Zone 1: Single-element brand wordmark */}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleNavigate('edux')}
+              className="min-h-[44px] text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer flex items-center"
+            >
+              Do <span className="text-sky-600 dark:text-sky-400">at it</span>
+            </button>
           </div>
-        </header>
-      )}
 
-      {/* Main Workspace Body - Pinned Sidebar + Smooth Mouse-Wheel Scrolling Data Pane */}
+          {/* Zone 2: 5 concise single-line nav links */}
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium">
+            {([
+              { id: 'edux', label: 'Workspace' },
+              { id: 'studies', label: 'Studies' },
+              { id: 'community', label: 'Community' },
+              { id: 'messages', label: 'Messages' },
+              { id: 'profile', label: 'Profile' },
+            ] as Array<{ id: NavTab; label: string }>).map((link) => {
+              const active = activeTab === link.id;
+              return (
+                <button
+                  key={link.id}
+                  type="button"
+                  onClick={() => handleNavigate(link.id)}
+                  className={`py-1 whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
+                    active
+                      ? 'text-sky-700 dark:text-sky-300 border-sky-600 dark:border-sky-400 font-semibold'
+                      : 'text-slate-600 dark:text-slate-300 border-transparent hover:text-sky-700 dark:hover:text-sky-300'
+                  }`}
+                >
+                  {link.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Quick Find + theme switcher + sign out + primary CTA */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Find tools, subjects, and notes"
+              title="Find tools & notes (Ctrl+K)"
+              className="min-h-[40px] px-3 rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Search className="w-4 h-4 shrink-0" />
+              <span>Find</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={isDark ? 'Switch to Light Glass' : 'Switch to Dark Glass'}
+              className="min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              aria-label="Sign out"
+              title="Sign out"
+              className="hidden sm:inline-flex min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 items-center justify-center transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate('timer')}
+              className="hidden sm:inline-flex min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap shrink-0 items-center shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 transition-colors cursor-pointer"
+            >
+              Focus Timer
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Workspace Body - Collapsible Desktop Sidebar + Smooth Mouse-Wheel Scrolling Data Pane */}
       <div className="flex-1 min-h-0 w-full overflow-hidden relative z-10 flex flex-col">
         <div className="flex-1 min-h-0 max-w-[1400px] w-full mx-auto px-3.5 sm:px-6 flex flex-col lg:flex-row gap-5 sm:gap-6 items-stretch overflow-hidden">
-          {/* Left Glass Tool Rail (Desktop) - Fixed dock, never scrolls away */}
-          <aside className="hidden lg:flex flex-col w-64 shrink-0 h-full py-3.5 sm:py-5 overflow-hidden">
+          {/* Left Glass Tool Rail (Desktop) - Fixed dock, smoothly collapsible on wide screens */}
+          <aside
+            className={`hidden lg:flex flex-col shrink-0 h-full py-3.5 sm:py-5 overflow-hidden transition-[width] duration-200 ease-out ${
+              sidebarCollapsed ? 'w-[78px]' : 'w-64'
+            }`}
+          >
             <nav
               aria-label="Workspace tools"
-              className="glass-surface rounded-3xl p-3.5 space-y-4 max-h-full overflow-y-auto custom-scrollbar flex-1"
+              className={`glass-surface rounded-3xl max-h-full overflow-y-auto custom-scrollbar flex-1 ${
+                sidebarCollapsed ? 'p-2.5 space-y-3' : 'p-3.5 space-y-4'
+              }`}
             >
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-900/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-              >
-                <span className="inline-flex items-center gap-2 truncate">
-                  <Search className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <span className="truncate">Find tools &amp; notes...</span>
-                </span>
-                <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-50 dark:bg-slate-800 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-white/10 shrink-0">
-                  Ctrl+K
-                </kbd>
-              </button>
+              {sidebarCollapsed ? (
+                <div className="flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleSidebarCollapsed}
+                    aria-label="Expand navigation bar"
+                    title="Expand navigation bar"
+                    className="w-full min-h-[40px] rounded-xl bg-white/90 dark:bg-slate-900/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-sky-700 dark:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <PanelLeftOpen className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    aria-label="Find tools and notes"
+                    title="Find tools & notes (Ctrl+K)"
+                    className="w-full min-h-[40px] rounded-xl bg-white/90 dark:bg-slate-900/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <Search className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    className="flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-900/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2 truncate">
+                      <Search className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span className="truncate">Find tools...</span>
+                    </span>
+                    <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-50 dark:bg-slate-800 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-white/10 shrink-0">
+                      Ctrl+K
+                    </kbd>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleSidebarCollapsed}
+                    aria-label="Collapse navigation bar"
+                    title="Collapse navigation bar"
+                    className="min-w-[40px] min-h-[40px] rounded-xl bg-white/90 dark:bg-slate-900/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  >
+                    <PanelLeftClose className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
               {sidebarGroups.map((group, groupIndex) => (
                 <div
                   key={group.title}
-                  className={groupIndex > 0 ? 'pt-3 border-t border-sky-200/70 dark:border-white/10' : ''}
+                  className={
+                    groupIndex > 0
+                      ? sidebarCollapsed
+                        ? 'pt-2.5 border-t border-sky-200/70 dark:border-white/10'
+                        : 'pt-3 border-t border-sky-200/70 dark:border-white/10'
+                      : ''
+                  }
                 >
-                  <p className="px-3 pb-1.5 text-xs font-semibold text-sky-800/80 dark:text-slate-400">
-                    {group.title}
-                  </p>
+                  {!sidebarCollapsed && (
+                    <p className="px-3 pb-1.5 text-xs font-semibold text-sky-800/80 dark:text-slate-400">
+                      {group.title}
+                    </p>
+                  )}
                   <div className="space-y-0.5">
                     {group.items.map((item) => {
                       const Icon = item.icon;
@@ -1039,24 +1196,44 @@ export default function App() {
                           key={item.id}
                           type="button"
                           onClick={() => handleNavigate(item.id)}
-                          className={`w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium flex items-center justify-between gap-2 whitespace-nowrap cursor-pointer transition-colors ${
+                          title={count !== undefined ? `${item.label} (${count})` : item.label}
+                          aria-label={item.label}
+                          className={`w-full min-h-[42px] rounded-xl text-sm font-medium flex items-center whitespace-nowrap cursor-pointer transition-colors ${
+                            sidebarCollapsed
+                              ? 'justify-center px-0 py-2.5'
+                              : 'justify-between gap-2 px-3 py-2.5 text-left'
+                          } ${
                             isActive
                               ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 font-semibold shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25'
                               : 'text-slate-700 dark:text-slate-200 hover:text-sky-900 dark:hover:text-white hover:bg-sky-50/90 dark:hover:bg-slate-800/75'
                           }`}
                         >
-                          <span className="flex items-center gap-3 min-w-0">
-                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white dark:text-slate-950' : 'text-sky-600/80 dark:text-sky-400'}`} />
-                            <span className="truncate">{item.label}</span>
-                          </span>
-                          {count !== undefined && (
-                            <span
-                              className={`text-xs font-mono tabular-nums shrink-0 ${
-                                isActive ? 'text-sky-100 dark:text-slate-900' : 'text-sky-700/70 dark:text-slate-400'
+                          {sidebarCollapsed ? (
+                            <Icon
+                              className={`w-[18px] h-[18px] shrink-0 ${
+                                isActive ? 'text-white dark:text-slate-950' : 'text-sky-600/80 dark:text-sky-400'
                               }`}
-                            >
-                              {count}
-                            </span>
+                            />
+                          ) : (
+                            <>
+                              <span className="flex items-center gap-3 min-w-0">
+                                <Icon
+                                  className={`w-4 h-4 shrink-0 ${
+                                    isActive ? 'text-white dark:text-slate-950' : 'text-sky-600/80 dark:text-sky-400'
+                                  }`}
+                                />
+                                <span className="truncate">{item.label}</span>
+                              </span>
+                              {count !== undefined && (
+                                <span
+                                  className={`text-xs font-mono tabular-nums shrink-0 ${
+                                    isActive ? 'text-sky-100 dark:text-slate-900' : 'text-sky-700/70 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {count}
+                                </span>
+                              )}
+                            </>
                           )}
                         </button>
                       );
@@ -1073,7 +1250,7 @@ export default function App() {
             tabIndex={0}
             className={`flex-1 w-full min-w-0 h-full focus:outline-none ${
               activeTab === 'messages'
-                ? 'overflow-hidden flex flex-col py-2.5 sm:py-4 pb-20 md:pb-5'
+                ? 'overflow-hidden flex flex-col py-2.5 sm:py-4 pb-20 lg:pb-5'
                 : 'overflow-y-auto overscroll-contain custom-scrollbar py-3.5 sm:py-5 pb-24 lg:pb-8 space-y-4'
             }`}
           >
@@ -1104,7 +1281,7 @@ export default function App() {
               resources={mergedResources}
               timetable={userWorkspace.timetable}
               bookmarks={userWorkspace.bookmarks}
-              peers={peers}
+              peers={effectivePeers}
               posts={posts}
               groups={groups}
               onNavigate={handleNavigate}
@@ -1135,6 +1312,8 @@ export default function App() {
           {activeTab === 'tasks' && (
             <TodoList
               tasks={tasks}
+              selectedSubjects={userWorkspace.profile.selectedSubjects}
+              studyLevel={userWorkspace.profile.studyLevel}
               onAddTask={handleAddTask}
               onToggleTask={handleToggleTask}
               onUpdateTask={handleUpdateTask}
@@ -1146,8 +1325,12 @@ export default function App() {
           {activeTab === 'timetable' && (
             <Timetable
               timetable={userWorkspace.timetable}
+              selectedSubjects={userWorkspace.profile.selectedSubjects}
+              studyLevel={userWorkspace.profile.studyLevel}
+              tasks={tasks}
               onSaveSlot={handleSaveSlot}
               onDeleteSlot={handleDeleteSlot}
+              onReplaceTimetable={handleReplaceTimetable}
             />
           )}
 
@@ -1157,6 +1340,8 @@ export default function App() {
               sessionsCompleted={userWorkspace.profile.sessionsCompleted}
               soundEnabled={userWorkspace.settings.soundEffects}
               themeMode={effectiveThemeMode}
+              selectedSubjects={userWorkspace.profile.selectedSubjects}
+              studyLevel={userWorkspace.profile.studyLevel}
               onLogStudyMinutes={handleLogStudyMinutes}
             />
           )}
@@ -1168,7 +1353,7 @@ export default function App() {
               profile={userWorkspace.profile}
               posts={posts}
               stories={stories}
-              peers={peers}
+              peers={effectivePeers}
               postCommentsMap={postCommentsMap}
               onSelectPostComments={handleSelectPostComments}
               onCreatePost={handleCreatePost}
@@ -1186,7 +1371,7 @@ export default function App() {
           {activeTab === 'messages' && (
             <MessagesHub
               profile={userWorkspace.profile}
-              peers={peers}
+              peers={effectivePeers}
               chats={enrichedChats}
               groups={groups}
               activeChatMessages={activeChatMessages}
@@ -1209,7 +1394,7 @@ export default function App() {
           {activeTab === 'profile' && (
             <ProfileView
               profile={userWorkspace.profile}
-              peers={peers}
+              peers={effectivePeers}
               onUpdateProfile={handleUpdateProfile}
               onAddGalleryItem={handleAddGalleryItem}
               onSignOut={() => void handleSignOut()}
@@ -1232,7 +1417,7 @@ export default function App() {
 
           {activeTab === 'admin' && isAdmin && (
             <AdminOverview
-              peers={peers}
+              peers={effectivePeers}
               resources={mergedResources}
               posts={posts}
               groups={groups}
@@ -1245,10 +1430,10 @@ export default function App() {
       </div>
     </div>
 
-      {/* 5-Slot Thumb-Friendly Mobile Bottom Navigation */}
+      {/* 5-Slot Thumb-Friendly Mobile & Tablet Bottom Navigation (visible whenever desktop sidebar is hidden) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-[64px] pb-safe glass-surface-strong border-x-0 border-b-0 px-1.5 grid grid-cols-5 items-center gap-1"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 min-h-[64px] pb-safe glass-surface-strong border-x-0 border-b-0 px-1.5 grid grid-cols-5 items-center gap-1"
       >
         {MOBILE_PRIMARY_NAV.map((item) => {
           const Icon = item.icon;

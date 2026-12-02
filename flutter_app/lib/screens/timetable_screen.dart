@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/study_progress_analytics.dart';
 import '../widgets/edux_ui.dart';
+import '../widgets/smart_timetable_wizard_dialog.dart';
 
 const List<String> _days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const List<String> _sundayFirst = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-final List<int> _hours = List.generate(14, (i) => i + 7);
+final List<int> _hours = List.generate(18, (i) => i + 5); // 05:00 - 22:00
 
 class _SlotColorStyle {
   final Color bgLight;
@@ -78,14 +80,22 @@ const Map<String, _SlotColorStyle> _slotColors = {
 
 class TimetableScreen extends StatefulWidget {
   final Map<String, TimetableSlot> timetable;
+  final List<String> selectedSubjects;
+  final StudyLevel? studyLevel;
+  final List<StudyTask> tasks;
   final ValueChanged<TimetableSlot> onSaveSlot;
   final ValueChanged<String> onDeleteSlot;
+  final ValueChanged<Map<String, TimetableSlot>>? onReplaceTimetable;
 
   const TimetableScreen({
     super.key,
     required this.timetable,
+    this.selectedSubjects = const [],
+    this.studyLevel,
+    this.tasks = const [],
     required this.onSaveSlot,
     required this.onDeleteSlot,
+    this.onReplaceTimetable,
   });
 
   @override
@@ -294,9 +304,54 @@ class _TimetableScreenState extends State<TimetableScreen> {
     );
   }
 
+  void _openSmartWizard() {
+    final replaceFn = widget.onReplaceTimetable;
+    if (replaceFn == null) return;
+    SmartTimetableWizardDialog.show(
+      context,
+      studyLevel: widget.studyLevel,
+      selectedSubjects: widget.selectedSubjects,
+      tasks: widget.tasks,
+      onApply: replaceFn,
+    );
+  }
+
+  void _confirmClearTimetable() {
+    final replaceFn = widget.onReplaceTimetable;
+    if (replaceFn == null) return;
+    EduxGlassDialog.show<void>(
+      context,
+      title: 'Clear Timetable?',
+      subtitle: 'Removes all scheduled slots so you can rebuild from scratch.',
+      icon: Icons.delete_sweep_rounded,
+      maxWidth: 420,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          EduxSecondaryButton(
+            label: 'Cancel',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          const SizedBox(width: 8),
+          EduxPrimaryButton(
+            label: 'Clear All',
+            icon: Icons.delete_outline_rounded,
+            onPressed: () {
+              replaceFn(const {});
+              Navigator.of(context).pop();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final studyHoursCount = widget.timetable.values
+        .where((s) => s.subject.trim().isNotEmpty && !isRoutineOrBreakSlot(s))
+        .length;
 
     return GlassSurface(
       borderRadius: 24,
@@ -308,7 +363,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
-            runSpacing: 6,
+            runSpacing: 10,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,7 +377,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
                     ),
                   ),
                   Text(
-                    'Tap any time slot to schedule, edit, or clear a study session.',
+                    'Generate an exam-smart weekly routine or tap any slot to customize.',
                     style: EduxText.body(
                       fontSize: 12.5,
                       color: isDark ? EduxColors.slate400 : EduxColors.slate500,
@@ -330,12 +385,32 @@ class _TimetableScreenState extends State<TimetableScreen> {
                   ),
                 ],
               ),
-              Text(
-                '${widget.timetable.length} scheduled blocks',
-                style: EduxText.mono(
-                  fontSize: 12,
-                  color: isDark ? EduxColors.sky300 : EduxColors.sky700,
-                ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    '${studyHoursCount}h study · ${widget.timetable.length} blocks',
+                    style: EduxText.mono(
+                      fontSize: 12,
+                      color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                    ),
+                  ),
+                  if (widget.onReplaceTimetable != null)
+                    EduxPrimaryButton(
+                      height: 38,
+                      label: 'Smart Builder',
+                      icon: Icons.auto_awesome_rounded,
+                      onPressed: _openSmartWizard,
+                    ),
+                  if (widget.onReplaceTimetable != null && widget.timetable.isNotEmpty)
+                    EduxSecondaryButton(
+                      label: 'Clear',
+                      icon: Icons.delete_outline_rounded,
+                      onPressed: _confirmClearTimetable,
+                    ),
+                ],
               ),
             ],
           ),

@@ -78,7 +78,7 @@ class _ScholarAvatarState extends State<ScholarAvatar> {
 
   String _initials(String name) {
     final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'ED';
+    if (parts.isEmpty || parts.first.isEmpty) return 'DA';
     if (parts.length == 1) {
       return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
     }

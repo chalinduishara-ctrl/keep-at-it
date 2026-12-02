@@ -108,6 +108,8 @@ export interface PeerScholar {
   totalStudyMinutes: number;
   sessionsCompleted?: number;
   isOnline: boolean;
+  rawIsOnline?: boolean;
+  lastSeenAt?: string;
   followersCount: number;
   mutualCount: number;
   approxLat?: number;

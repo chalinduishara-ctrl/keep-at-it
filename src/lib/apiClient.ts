@@ -83,10 +83,14 @@ export function warmBackendConnection(): Promise<void> {
   return warmupPromise;
 }
 
+const DEFAULT_APK_CHUNK_BYTES = 8 * 1024 * 1024;
+const MAX_APK_BYTES = 150 * 1024 * 1024;
+
 async function fetchWithAuth<T>(
   path: string,
   init: RequestInit = {},
-  retryOnUnauthorized = true
+  retryOnUnauthorized = true,
+  timeoutMs = 45_000
 ): Promise<T> {
   const user = auth.currentUser;
   if (!user) {
@@ -96,7 +100,7 @@ async function fetchWithAuth<T>(
   const url = `${API_BASE_URL}${path}`;
   const token = await user.getIdToken();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 35_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const res = await fetch(url, {
@@ -139,6 +143,22 @@ async function fetchWithAuth<T>(
     }
 
     return (await res.json()) as T;
+  } catch (err) {
+    if (err instanceof BackendValidationError) {
+      throw err;
+    }
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new BackendValidationError(
+        'Server took too long to respond (it may be waking up). Please try again.',
+        408
+      );
+    }
+    throw new BackendValidationError(
+      API_BASE_URL
+        ? `Unable to reach backend server (${API_BASE_URL}). Please check your connection and try again.`
+        : 'Unable to reach the backend server. Please check your connection and try again.',
+      0
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -172,7 +192,7 @@ export function getAppReleaseDownloadUrl(): string {
 
 export async function fetchAppReleaseStatus(): Promise<AppReleaseStatusResponse> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
+  const timer = setTimeout(() => controller.abort(), 45_000);
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/app-release`, {
       method: 'GET',
@@ -181,44 +201,64 @@ export async function fetchAppReleaseStatus(): Promise<AppReleaseStatusResponse>
     });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status === 404 && API_BASE_URL) {
+        throw new BackendValidationError(
+          `The APK release service on ${API_BASE_URL} is running an older backend build (404). Please redeploy the backend server.`,
+          404
+        );
+      }
       throw new BackendValidationError(
         body.error || `Request failed (${res.status})`,
         res.status
       );
     }
     return (await res.json()) as AppReleaseStatusResponse;
+  } catch (err) {
+    if (err instanceof BackendValidationError) {
+      throw err;
+    }
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new BackendValidationError(
+        'Server took too long to respond while checking APK status. Please refresh in a few seconds.',
+        408
+      );
+    }
+    throw new BackendValidationError(
+      API_BASE_URL
+        ? `Unable to reach backend server (${API_BASE_URL}). Please try again.`
+        : 'Unable to reach backend server. Please try again.',
+      0
+    );
   } finally {
     clearTimeout(timer);
   }
 }
 
-function sendApkUploadXhr(
+function sendChunkUploadXhr(
   url: string,
   token: string,
-  file: File,
-  version: string,
-  releaseNotes: string,
+  chunkBlob: Blob,
+  uploadedBefore: number,
+  totalFileBytes: number,
   onProgress?: (pct: number, loaded: number, total: number) => void
-): Promise<AppReleaseStatusResponse> {
+): Promise<{ receivedBytes: number; nextChunkIndex: number }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
-    xhr.timeout = 300_000;
+    xhr.timeout = 120_000;
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    xhr.setRequestHeader('X-Apk-Filename', encodeURIComponent(file.name));
-    xhr.setRequestHeader('X-Apk-Version', encodeURIComponent(version.trim()));
-    xhr.setRequestHeader('X-Apk-Notes', encodeURIComponent(releaseNotes.trim()));
 
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0 && onProgress) {
-        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
-        onProgress(pct, event.loaded, event.total);
+      if (event.lengthComputable && totalFileBytes > 0 && onProgress) {
+        const loadedTotal = Math.min(totalFileBytes, uploadedBefore + event.loaded);
+        const pct = Math.min(99, Math.round((loadedTotal / totalFileBytes) * 100));
+        onProgress(pct, loadedTotal, totalFileBytes);
       }
     };
 
     xhr.onload = () => {
-      let parsed: { error?: string; available?: boolean; release?: AppReleaseInfo | null } = {};
+      let parsed: { error?: string; receivedBytes?: number; nextChunkIndex?: number } = {};
       try {
         parsed = JSON.parse(xhr.responseText || '{}') as typeof parsed;
       } catch {
@@ -226,8 +266,8 @@ function sendApkUploadXhr(
       }
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve({
-          available: Boolean(parsed.available),
-          release: parsed.release ?? null,
+          receivedBytes: parsed.receivedBytes ?? uploadedBefore + chunkBlob.size,
+          nextChunkIndex: parsed.nextChunkIndex ?? 0,
         });
       } else {
         reject(
@@ -240,14 +280,19 @@ function sendApkUploadXhr(
     };
 
     xhr.onerror = () => {
-      reject(new BackendValidationError('Network error while uploading APK.', 0));
+      reject(
+        new BackendValidationError(
+          'Network error while uploading APK chunk. Check your connection or backend server status.',
+          0
+        )
+      );
     };
 
     xhr.ontimeout = () => {
-      reject(new BackendValidationError('APK upload timed out. Please try again.', 408));
+      reject(new BackendValidationError('APK chunk upload timed out. Please try again.', 408));
     };
 
-    xhr.send(file);
+    xhr.send(chunkBlob);
   });
 }
 
@@ -266,29 +311,110 @@ export async function uploadAppReleaseApk(
   if (!file.name.toLowerCase().endsWith('.apk')) {
     throw new BackendValidationError('Only .apk Android package files are allowed.', 400);
   }
+  if (file.size < 4) {
+    throw new BackendValidationError('Selected APK file is empty or invalid.', 400);
+  }
+  if (file.size > MAX_APK_BYTES) {
+    throw new BackendValidationError('APK file exceeds the 150 MB upload limit.', 413);
+  }
 
-  const url = `${API_BASE_URL}/api/v1/app-release`;
-  const token = await user.getIdToken();
+  const totalChunks = Math.ceil(file.size / DEFAULT_APK_CHUNK_BYTES);
+  let uploadId = '';
+
   try {
-    return await sendApkUploadXhr(
-      url,
-      token,
-      file,
-      options.version,
-      options.releaseNotes,
-      options.onProgress
+    const initRes = await fetchWithAuth<{ uploadId: string; chunkSizeBytes: number }>(
+      '/api/v1/app-release/upload/init',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          fileName: file.name,
+          version: options.version.trim(),
+          releaseNotes: options.releaseNotes.trim(),
+          totalBytes: file.size,
+          totalChunks,
+        }),
+      },
+      true,
+      45_000
     );
+    uploadId = initRes.uploadId;
   } catch (err) {
-    if (err instanceof BackendValidationError && err.status === 401) {
-      const refreshedToken = await user.getIdToken(true);
-      return sendApkUploadXhr(
-        url,
-        refreshedToken,
-        file,
-        options.version,
-        options.releaseNotes,
-        options.onProgress
+    if (err instanceof BackendValidationError && err.status === 404) {
+      throw new BackendValidationError(
+        API_BASE_URL
+          ? `The APK upload service on ${API_BASE_URL} does not have the latest upload routes deployed (404). Please redeploy the backend server.`
+          : 'APK upload endpoint was not found on the server (404). Please restart or redeploy the backend.',
+        404
       );
+    }
+    throw err;
+  }
+
+  let token = await user.getIdToken();
+  let uploadedBefore = 0;
+
+  try {
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
+      const start = chunkIndex * DEFAULT_APK_CHUNK_BYTES;
+      const end = Math.min(file.size, start + DEFAULT_APK_CHUNK_BYTES);
+      const chunkBlob = file.slice(start, end);
+      const chunkUrl = `${API_BASE_URL}/api/v1/app-release/upload/${encodeURIComponent(uploadId)}/chunk/${chunkIndex}`;
+
+      try {
+        await sendChunkUploadXhr(
+          chunkUrl,
+          token,
+          chunkBlob,
+          uploadedBefore,
+          file.size,
+          options.onProgress
+        );
+      } catch (err) {
+        if (err instanceof BackendValidationError && err.status === 401) {
+          token = await user.getIdToken(true);
+          await sendChunkUploadXhr(
+            chunkUrl,
+            token,
+            chunkBlob,
+            uploadedBefore,
+            file.size,
+            options.onProgress
+          );
+        } else {
+          throw err;
+        }
+      }
+
+      uploadedBefore = end;
+      if (options.onProgress) {
+        const pct = Math.min(99, Math.round((uploadedBefore / file.size) * 100));
+        options.onProgress(pct, uploadedBefore, file.size);
+      }
+    }
+
+    const finalRes = await fetchWithAuth<AppReleaseStatusResponse>(
+      `/api/v1/app-release/upload/${encodeURIComponent(uploadId)}/complete`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+      true,
+      60_000
+    );
+
+    options.onProgress?.(100, file.size, file.size);
+    return {
+      available: Boolean(finalRes.available),
+      release: finalRes.release ?? null,
+    };
+  } catch (err) {
+    if (uploadId) {
+      void fetchWithAuth(
+        `/api/v1/app-release/upload/${encodeURIComponent(uploadId)}`,
+        { method: 'DELETE' },
+        false,
+        15_000
+      ).catch(() => undefined);
     }
     throw err;
   }

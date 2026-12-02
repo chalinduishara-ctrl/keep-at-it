@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
 import '../utils/location.dart';
@@ -319,10 +320,10 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'ABOUT',
-                      style: EduxText.mono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
+                      'About',
+                      style: EduxText.body(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
                         color: isDark ? EduxColors.slate400 : EduxColors.slate500,
                       ),
                     ),
@@ -689,11 +690,10 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      'NEARBY STUDY PEERS (${nearby.length})',
-                      style: EduxText.mono(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.9,
+                      'Nearby Study Peers (${nearby.length})',
+                      style: EduxText.body(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         color: isDark ? EduxColors.emerald400 : EduxColors.emerald600,
                       ),
                     ),
@@ -705,11 +705,10 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      nearby.isNotEmpty ? 'OTHER REGISTERED SCHOLARS' : 'REGISTERED SCHOLARS (${others.length})',
-                      style: EduxText.mono(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.9,
+                      nearby.isNotEmpty ? 'Other Registered Scholars' : 'Registered Scholars (${others.length})',
+                      style: EduxText.body(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         color: isDark ? EduxColors.slate400 : EduxColors.slate500,
                       ),
                     ),
@@ -732,7 +731,12 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
 
   void _openCreateGroupModal() {
     final nameCtrl = TextEditingController();
-    final subCtrl = TextEditingController(text: 'Physics');
+    final defaultSub = buildOrderedSubjectNames(
+      widget.profile.selectedSubjects,
+      widget.profile.studyLevel,
+      extraFallbacks: const ['General'],
+    ).first;
+    final subCtrl = TextEditingController(text: defaultSub);
     EduxGlassDialog.show<void>(
       context,
       title: 'Create Study Group',
@@ -823,10 +827,10 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
           ),
           const SizedBox(height: 18),
           Text(
-            'MEMBERS (${group.members.length})',
-            style: EduxText.mono(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
+            'Members (${group.members.length})',
+            style: EduxText.body(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               color: isDark ? EduxColors.slate400 : EduxColors.slate500,
             ),
           ),
@@ -942,12 +946,11 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
               ScholarAvatar(name: peerName, size: ScholarAvatarSize.xl, online: true),
               const SizedBox(height: 16),
               Text(
-                isVideo ? 'LIVE VIDEO STUDY ROOM' : 'LIVE VOICE STUDY CALL',
-                style: EduxText.mono(
-                  fontSize: 11,
+                isVideo ? 'Live Video Study Room' : 'Live Voice Study Call',
+                style: EduxText.body(
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: isDark ? EduxColors.sky300 : EduxColors.sky600,
-                  letterSpacing: 1.1,
                 ),
               ),
               const SizedBox(height: 6),

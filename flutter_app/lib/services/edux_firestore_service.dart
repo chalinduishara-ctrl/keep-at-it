@@ -5,18 +5,42 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../data/seed_data.dart';
 import '../models/edux_models.dart';
+import '../utils/presence.dart';
 import '../utils/validation.dart';
 
 class EduxFirestoreService {
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
   static final Timestamp _communityEpoch =
       Timestamp.fromDate(DateTime.utc(2020, 1, 1));
+  static int _serverClockOffsetMs = 0;
+  static int _lastPresenceWriteLocalMs = 0;
 
-  static String _toIsoString(dynamic val) {
+  static int getServerAdjustedNowMs() =>
+      DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs;
+
+  static String? _toNullableIsoString(dynamic val) {
     if (val is Timestamp) return val.toDate().toIso8601String();
     if (val is DateTime) return val.toIso8601String();
     if (val is String && val.isNotEmpty) return val;
-    return DateTime.now().toIso8601String();
+    return null;
+  }
+
+  static void _maybeCalibrateServerClock(
+    bool hasPendingWrites,
+    dynamic serverUpdatedAt,
+  ) {
+    if (hasPendingWrites) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastPresenceWriteLocalMs > 15000) return;
+    final iso = _toNullableIsoString(serverUpdatedAt);
+    final serverMs = parsePresenceTimestampMs(iso);
+    if (serverMs != null) {
+      _serverClockOffsetMs = serverMs - now;
+    }
+  }
+
+  static String _toIsoString(dynamic val) {
+    return _toNullableIsoString(val) ?? DateTime.now().toIso8601String();
   }
 
   static String _makeDocId(String prefix) {
@@ -164,19 +188,25 @@ class EduxFirestoreService {
       }
     }
 
+    _lastPresenceWriteLocalMs = DateTime.now().millisecondsSinceEpoch;
     await batch.commit();
   }
 
-  static Future<void> setScholarOffline(String uid) async {
+  static Future<void> setScholarPresenceInDb(String uid, bool online) async {
     if (!isValidBlueprintId(uid)) return;
+    _lastPresenceWriteLocalMs = DateTime.now().millisecondsSinceEpoch;
     try {
       await _db.collection('publicProfiles').doc(uid).update({
-        'isOnline': false,
+        'isOnline': online,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {
-      // Ignore on teardown
+      // Ignore on transient offline or teardown
     }
+  }
+
+  static Future<void> setScholarOffline(String uid) async {
+    return setScholarPresenceInDb(uid, false);
   }
 
   static Stream<LiveWorkspaceData> subscribeUserWorkspace(String uid) {
@@ -187,6 +217,7 @@ class EduxFirestoreService {
         .where((snap) => snap.exists && snap.data() != null)
         .map((snap) {
       final d = snap.data()!;
+      _maybeCalibrateServerClock(snap.metadata.hasPendingWrites, d['updatedAt']);
       final rawSettings = d['settings'] is Map
           ? Map<String, dynamic>.from(d['settings'] as Map)
           : null;
@@ -277,11 +308,29 @@ class EduxFirestoreService {
         .limit(100)
         .snapshots()
         .map((snap) {
+      final adjustedNowMs = getServerAdjustedNowMs();
       final list = <PeerScholar>[];
       for (final docSnap in snap.docs) {
         final d = docSnap.data();
         final peerUid = d['uid']?.toString() ?? docSnap.id;
-        if (peerUid == currentUid) continue;
+        if (peerUid == currentUid) {
+          _maybeCalibrateServerClock(
+            docSnap.metadata.hasPendingWrites,
+            d['updatedAt'],
+          );
+          continue;
+        }
+        final rawOnline = d['isOnline'] == true;
+        final lastSeenAt = _toNullableIsoString(d['updatedAt']) ??
+            (docSnap.metadata.hasPendingWrites
+                ? DateTime.fromMillisecondsSinceEpoch(adjustedNowMs)
+                    .toIso8601String()
+                : null);
+        final effectiveOnline = isScholarEffectivelyOnline(
+          isOnlineFlag: rawOnline,
+          lastSeenAt: lastSeenAt,
+          nowMs: adjustedNowMs,
+        );
         list.add(PeerScholar(
           uid: peerUid,
           displayName: d['displayName']?.toString() ?? 'Scholar',
@@ -294,7 +343,9 @@ class EduxFirestoreService {
           sessionsCompleted: (d['sessionsCompleted'] is num)
               ? (d['sessionsCompleted'] as num).toInt()
               : 0,
-          isOnline: d['isOnline'] == true,
+          isOnline: effectiveOnline,
+          rawIsOnline: rawOnline,
+          lastSeenAt: lastSeenAt,
           followersCount:
               (d['followersCount'] is num) ? (d['followersCount'] as num).toInt() : 0,
           mutualCount: 0,

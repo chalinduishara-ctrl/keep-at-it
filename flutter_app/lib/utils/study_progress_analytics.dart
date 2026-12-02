@@ -4,6 +4,32 @@ import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import 'study_stats.dart';
 
+const Set<String> _routineRoomTags = {
+  'meal break',
+  'school routine',
+  'recharge break',
+  'rest & sleep',
+};
+
+const Set<String> _routineSubjectNames = {
+  'breakfast & prep',
+  'breakfast',
+  'lunch & unwind',
+  'lunch',
+  'dinner & family',
+  'dinner',
+  'school classes',
+  'recharge & hobby break',
+  'recharge break',
+  'rest break',
+  'sleep wind-down',
+};
+
+bool isRoutineOrBreakSlot(TimetableSlot slot) {
+  if (_routineRoomTags.contains(slot.room.trim().toLowerCase())) return true;
+  return _routineSubjectNames.contains(slot.subject.trim().toLowerCase());
+}
+
 class PriorityBreakdownItem {
   final TaskPriority priority;
   final String label;
@@ -287,7 +313,7 @@ StudyProgressSnapshot buildStudyProgressSnapshot({
 
   for (final slot in timetable.values) {
     final cleanName = slot.subject.trim();
-    if (cleanName.isEmpty) continue;
+    if (cleanName.isEmpty || isRoutineOrBreakSlot(slot)) continue;
     final key = _normalizeSubjectKey(cleanName);
     final entry = subjectMap[key];
     if (entry != null) {
@@ -336,7 +362,12 @@ StudyProgressSnapshot buildStudyProgressSnapshot({
     final wd = _weekdays[idx];
     final targetDateKey = _getLocalDateKey(DateTime(monday.year, monday.month, monday.day + idx));
     final plannedHours = slotList
-        .where((s) => s.day == wd.code && s.subject.trim().isNotEmpty)
+        .where(
+          (s) =>
+              s.day == wd.code &&
+              s.subject.trim().isNotEmpty &&
+              !isRoutineOrBreakSlot(s),
+        )
         .length;
 
     var tasksCreated = 0;

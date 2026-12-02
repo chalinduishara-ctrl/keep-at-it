@@ -764,7 +764,12 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _selectedSubject!.name,
+                            _category == ResourceCategory.papers &&
+                                    _paperMode == PaperMode.term &&
+                                    _selectedTermSlot != null &&
+                                    q.isEmpty
+                                ? '${_selectedSubject!.name} · Grade ${_selectedTermSlot!.grade} · ${formatTermLabel(_selectedTermSlot!.term)}'
+                                : '${_selectedSubject!.name} · ${_category == ResourceCategory.notes ? 'Notes' : 'Papers'}',
                             overflow: TextOverflow.ellipsis,
                             style: EduxText.display(
                               fontSize: 17,
@@ -776,9 +781,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                             _category == ResourceCategory.notes
                                 ? 'Study Notes · ${_selectedSubject!.code}'
                                 : _paperMode == PaperMode.term
-                                    ? (_selectedTermSlot != null
-                                        ? 'Grade ${_selectedTermSlot!.grade} · ${formatTermLabel(_selectedTermSlot!.term)}'
-                                        : 'Term Test Papers · ${_selectedSubject!.code}')
+                                    ? 'Term Test Papers · ${_selectedSubject!.code}'
                                     : '${_level == StudyLevel.ol ? 'G.C.E. O/L Papers' : 'G.C.E. A/L Exam Papers'} · ${_selectedSubject!.code}',
                             overflow: TextOverflow.ellipsis,
                             style: EduxText.mono(
@@ -790,28 +793,6 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                       ),
                     ),
                   ],
-                ),
-                EduxSegmentedControl<ResourceCategory>(
-                  value: _category,
-                  options: const [
-                    EduxSegmentOption(
-                      value: ResourceCategory.notes,
-                      label: 'Notes',
-                      icon: Icons.menu_book_rounded,
-                    ),
-                    EduxSegmentOption(
-                      value: ResourceCategory.papers,
-                      label: 'Papers',
-                      icon: Icons.description_outlined,
-                    ),
-                  ],
-                  onChanged: (nextCat) {
-                    setState(() {
-                      _category = nextCat;
-                      _selectedTermSlot = null;
-                      _paperMode = PaperMode.term;
-                    });
-                  },
                 ),
               ],
             ),

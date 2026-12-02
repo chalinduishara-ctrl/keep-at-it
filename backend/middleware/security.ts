@@ -17,7 +17,7 @@ export function applySecurityAndPrivacyHeaders(
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader(
     'Permissions-Policy',
-    'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+    'camera=(), microphone=(), geolocation=(self), payment=(), usb=()'
   );
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   next();

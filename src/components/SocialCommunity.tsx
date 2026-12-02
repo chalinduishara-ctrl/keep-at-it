@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   Heart,
@@ -14,6 +14,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { AL_SUBJECTS, OL_SUBJECTS } from '../data/seedData';
 import { BLUEPRINT_LIMITS, sanitizeImageDataUrl } from '../lib/validation';
 import type { PeerScholar, PostComment, SocialPost, StoryItem, UserProfile } from '../types/edux';
 import { ScholarAvatar } from './ScholarAvatar';
@@ -63,10 +64,36 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
   onToggleFollow,
   onMessagePeer,
 }) => {
+  const subjectTagOptions = useMemo(() => {
+    const allCatalog = profile.studyLevel === 'ol'
+      ? [...OL_SUBJECTS, ...AL_SUBJECTS]
+      : [...AL_SUBJECTS, ...OL_SUBJECTS];
+    const selectedNames = (profile.selectedSubjects ?? [])
+      .map((id) => allCatalog.find((s) => s.id === id)?.name)
+      .filter((name): name is string => Boolean(name));
+    const levelNames = (profile.studyLevel === 'ol' ? OL_SUBJECTS : AL_SUBJECTS).map((s) => s.name);
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const name of [...selectedNames, ...levelNames, 'O/L General', 'General']) {
+      if (!seen.has(name)) {
+        seen.add(name);
+        ordered.push(name);
+      }
+    }
+    return ordered;
+  }, [profile.selectedSubjects, profile.studyLevel]);
+
   const [postText, setPostText] = useState('');
-  const [subjectTag, setSubjectTag] = useState('Physics');
+  const [subjectTag, setSubjectTag] = useState(() => subjectTagOptions[0] ?? 'General');
   const [postImage, setPostImage] = useState<string | undefined>(undefined);
   const [postError, setPostError] = useState('');
+
+  useEffect(() => {
+    const first = subjectTagOptions[0];
+    if (first && (!subjectTagOptions.includes(subjectTag) || subjectTag === 'Physics')) {
+      setSubjectTag(first);
+    }
+  }, [subjectTagOptions]);
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
   const [activeStory, setActiveStory] = useState<StoryItem | null>(null);
@@ -329,16 +356,11 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
                       aria-label="Post subject"
                       className="min-h-[40px] bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none"
                     >
-                      <option value="Physics">Physics</option>
-                      <option value="Combined Maths">Combined Maths</option>
-                      <option value="Chemistry">Chemistry</option>
-                      <option value="Biology">Biology</option>
-                      <option value="ICT">ICT</option>
-                      <option value="Accounting">Accounting</option>
-                      <option value="Economics">Economics</option>
-                      <option value="O/L Mathematics">O/L Mathematics</option>
-                      <option value="O/L Science">O/L Science</option>
-                      <option value="O/L General">O/L General</option>
+                      {subjectTagOptions.map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
                     </select>
                   </div>
 

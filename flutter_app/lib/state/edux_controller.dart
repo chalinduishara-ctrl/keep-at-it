@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,9 +10,10 @@ import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../services/api_client.dart';
 import '../services/edux_firestore_service.dart';
+import '../utils/presence.dart';
 import '../utils/validation.dart';
 
-class EduxController extends ChangeNotifier {
+class EduxController extends ChangeNotifier with WidgetsBindingObserver {
   static const String _preAuthThemeKey = 'edux_theme_mode';
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -56,6 +58,11 @@ class EduxController extends ChangeNotifier {
   StreamSubscription<List<ChatMessage>>? _chatMsgSub;
   StreamSubscription<List<ChatMessage>>? _groupMsgSub;
   final Map<String, StreamSubscription<List<PostComment>>> _commentSubs = {};
+  Timer? _presenceHeartbeatTimer;
+  Timer? _presenceRefreshTimer;
+  bool _isAppForeground = true;
+  bool? _lastSentOnline;
+  int _presenceNowMs = DateTime.now().millisecondsSinceEpoch;
 
   EduxController() {
     _init();
@@ -78,7 +85,8 @@ class EduxController extends ChangeNotifier {
   List<StudyTask> get tasks => _tasks;
   List<SocialPost> get posts => _posts;
   List<StoryItem> get stories => _stories;
-  List<PeerScholar> get peers => _peers;
+  List<PeerScholar> get peers =>
+      resolveEffectivePeers(_peers, nowMs: _presenceNowMs);
   List<StudyGroup> get groups => _groups;
   List<ChatMessage> get activeChatMessages => _activeChatMessages;
   List<ChatMessage> get activeGroupMessages => _activeGroupMessages;
@@ -103,7 +111,7 @@ class EduxController extends ChangeNotifier {
   }
 
   List<ChatThread> get enrichedChats {
-    final peerById = {for (final p in _peers) p.uid: p};
+    final peerById = {for (final p in peers) p.uid: p};
     return _chats.map((c) {
       final peer = peerById[c.peerId];
       return c.copyWith(
@@ -114,6 +122,14 @@ class EduxController extends ChangeNotifier {
   }
 
   Future<void> _init() async {
+    WidgetsBinding.instance.addObserver(this);
+    final initialLifecycle = WidgetsBinding.instance.lifecycleState;
+    if (initialLifecycle == AppLifecycleState.paused ||
+        initialLifecycle == AppLifecycleState.hidden ||
+        initialLifecycle == AppLifecycleState.detached) {
+      _isAppForeground = false;
+    }
+
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_preAuthThemeKey);
@@ -126,8 +142,67 @@ class EduxController extends ChangeNotifier {
     _authSub = _auth.authStateChanges().listen(_onAuthStateChanged);
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _isAppForeground = true;
+      _presenceNowMs = EduxFirestoreService.getServerAdjustedNowMs();
+      _syncPresence(force: true);
+      _startPresenceTimers();
+      notifyListeners();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isAppForeground = false;
+      _syncPresence(force: true, explicitOnline: false);
+      _stopPresenceTimers();
+    }
+  }
+
+  bool _canBroadcastOnline() => canBroadcastOnlineStatus(
+        isSignedIn: _authUser != null,
+        workspaceSynced: _workspaceSynced,
+        publicProfile: _userWorkspace.settings.publicProfile,
+        showOnlineStatus: _userWorkspace.settings.showOnlineStatus,
+        isAppForeground: _isAppForeground,
+      );
+
+  void _syncPresence({bool force = false, bool? explicitOnline}) {
+    final uid = _authUser?.uid;
+    if (uid == null || !_workspaceSynced) return;
+    final targetOnline = explicitOnline ?? _canBroadcastOnline();
+    if (!force && _lastSentOnline == targetOnline) return;
+    _lastSentOnline = targetOnline;
+    unawaited(EduxFirestoreService.setScholarPresenceInDb(uid, targetOnline));
+  }
+
+  void _startPresenceTimers() {
+    if (_authUser == null || !_workspaceSynced || !_isAppForeground) return;
+    _presenceHeartbeatTimer ??= Timer.periodic(presenceHeartbeatInterval, (_) {
+      if (_canBroadcastOnline()) {
+        _syncPresence(force: true, explicitOnline: true);
+      } else if (_lastSentOnline != false) {
+        _syncPresence(force: true, explicitOnline: false);
+      }
+    });
+    _presenceRefreshTimer ??= Timer.periodic(presenceRefreshTickInterval, (_) {
+      if (!_isAppForeground || _authUser == null) return;
+      _presenceNowMs = EduxFirestoreService.getServerAdjustedNowMs();
+      notifyListeners();
+    });
+  }
+
+  void _stopPresenceTimers() {
+    _presenceHeartbeatTimer?.cancel();
+    _presenceHeartbeatTimer = null;
+    _presenceRefreshTimer?.cancel();
+    _presenceRefreshTimer = null;
+  }
+
   Future<void> _onAuthStateChanged(User? user) async {
     _cancelWorkspaceSubs();
+    _stopPresenceTimers();
+    _lastSentOnline = null;
     _authUser = user;
     _authReady = true;
 
@@ -201,10 +276,18 @@ class EduxController extends ChangeNotifier {
       _workspaceSubs.addAll([
         EduxFirestoreService.subscribeUserWorkspace(uid).listen(
           (data) {
+            final firstSync = !_workspaceSynced;
             _userWorkspace = data;
             _workspaceSynced = true;
             _workspaceReady = true;
             _persistTheme(data.settings.themeMode);
+            if (firstSync) {
+              _presenceNowMs = EduxFirestoreService.getServerAdjustedNowMs();
+              _syncPresence(force: true);
+              _startPresenceTimers();
+            } else {
+              _syncPresence();
+            }
             notifyListeners();
           },
           onError: (err) => _showCleanError(err, 'Workspace sync error.'),
@@ -212,6 +295,7 @@ class EduxController extends ChangeNotifier {
         EduxFirestoreService.subscribePublicProfiles(uid).listen(
           (list) {
             _peers = list;
+            _presenceNowMs = EduxFirestoreService.getServerAdjustedNowMs();
             notifyListeners();
           },
           onError: (err) => _showCleanError(err, 'Unable to load public scholars.'),
@@ -342,9 +426,11 @@ class EduxController extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _stopPresenceTimers();
+    _lastSentOnline = false;
     final uid = _authUser?.uid;
     if (uid != null) {
-      await EduxFirestoreService.setScholarOffline(uid);
+      await EduxFirestoreService.setScholarPresenceInDb(uid, false);
     }
     try {
       await _googleSignIn.signOut();
@@ -499,6 +585,15 @@ class EduxController extends ChangeNotifier {
     ));
   }
 
+  void replaceTimetable(Map<String, TimetableSlot> nextMap) {
+    final user = _authUser;
+    if (user == null) return;
+    final capped = Map<String, TimetableSlot>.fromEntries(nextMap.entries.take(100));
+    unawaited(_runDbAction(
+      () => EduxFirestoreService.saveTimetableMapInDb(user.uid, capped),
+    ));
+  }
+
   // Resources & Bookmarks
   void addResource(StudyResource resource) {
     final user = _authUser;
@@ -579,10 +674,12 @@ class EduxController extends ChangeNotifier {
   }
 
   void deletePost(String postId) {
+    if (postId.startsWith('post-')) return;
     unawaited(_runDbAction(() => EduxFirestoreService.deletePostInDb(postId)));
   }
 
   void toggleLike(String postId) {
+    if (postId.startsWith('post-')) return;
     final user = _authUser;
     if (user == null) return;
     final post = _posts.where((p) => p.id == postId).firstOrNull;
@@ -595,6 +692,7 @@ class EduxController extends ChangeNotifier {
   }
 
   void toggleBookmarkPost(String postId) {
+    if (postId.startsWith('post-')) return;
     final user = _authUser;
     if (user == null) return;
     final post = _posts.where((p) => p.id == postId).firstOrNull;
@@ -607,6 +705,7 @@ class EduxController extends ChangeNotifier {
   }
 
   void addComment(String postId, String text) {
+    if (postId.startsWith('post-')) return;
     final user = _authUser;
     if (user == null) return;
     unawaited(_runDbAction(() => EduxFirestoreService.addCommentInDb(
@@ -774,6 +873,7 @@ class EduxController extends ChangeNotifier {
     _userWorkspace = _userWorkspace.copyWith(settings: nextSettings);
     _preAuthTheme = nextSettings.themeMode;
     unawaited(_persistTheme(nextSettings.themeMode));
+    _syncPresence(force: true);
     notifyListeners();
 
     final user = _authUser;
@@ -819,6 +919,12 @@ class EduxController extends ChangeNotifier {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stopPresenceTimers();
+    final uid = _authUser?.uid;
+    if (uid != null) {
+      unawaited(EduxFirestoreService.setScholarPresenceInDb(uid, false));
+    }
     _authSub?.cancel();
     _cancelWorkspaceSubs();
     super.dispose();

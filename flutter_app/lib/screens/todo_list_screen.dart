@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
 import '../widgets/edux_ui.dart';
@@ -28,6 +29,8 @@ const List<String> _taskSubjects = [
 
 class TodoListScreen extends StatefulWidget {
   final List<StudyTask> tasks;
+  final List<String> selectedSubjects;
+  final StudyLevel? studyLevel;
   final void Function({
     required String text,
     required String subject,
@@ -46,6 +49,8 @@ class TodoListScreen extends StatefulWidget {
   const TodoListScreen({
     super.key,
     required this.tasks,
+    this.selectedSubjects = const [],
+    this.studyLevel,
     required this.onAddTask,
     required this.onToggleTask,
     this.onUpdateTask,
@@ -60,9 +65,42 @@ class TodoListScreen extends StatefulWidget {
 class _TodoListScreenState extends State<TodoListScreen> {
   final TextEditingController _textCtrl = TextEditingController();
   final TextEditingController _searchCtrl = TextEditingController();
-  String _subject = 'Physics';
+  late String _subject;
   TaskPriority _priority = TaskPriority.medium;
   _TaskFilter _filter = _TaskFilter.all;
+
+  List<String> get _subjectOptions => buildOrderedSubjectNames(
+        widget.selectedSubjects,
+        widget.studyLevel,
+        extraFallbacks: _taskSubjects,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _subject = _subjectOptions.first;
+  }
+
+  @override
+  void didUpdateWidget(covariant TodoListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final opts = _subjectOptions;
+    if (!opts.contains(_subject) ||
+        (oldWidget.selectedSubjects.isEmpty && widget.selectedSubjects.isNotEmpty)) {
+      _subject = opts.first;
+    }
+  }
+
+  String _priorityLabel(TaskPriority priority) {
+    switch (priority) {
+      case TaskPriority.high:
+        return 'High priority';
+      case TaskPriority.medium:
+        return 'Medium priority';
+      case TaskPriority.low:
+        return 'Low priority';
+    }
+  }
 
   @override
   void dispose() {
@@ -83,10 +121,11 @@ class _TodoListScreenState extends State<TodoListScreen> {
     if (onUpdate == null) return;
 
     final editCtrl = TextEditingController(text: task.text);
-    final subjectOptions = _taskSubjects.contains(task.subject)
-        ? _taskSubjects
-        : [task.subject, ..._taskSubjects];
-    var editSubject = task.subject.isNotEmpty ? task.subject : 'General';
+    final ordered = _subjectOptions;
+    final subjectOptions = ordered.contains(task.subject)
+        ? ordered
+        : [task.subject, ...ordered];
+    var editSubject = task.subject.isNotEmpty ? task.subject : ordered.first;
     if (!subjectOptions.contains(editSubject)) {
       editSubject = 'General';
     }
@@ -259,8 +298,8 @@ class _TodoListScreenState extends State<TodoListScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   EduxDropdown<String>(
-                    value: _subject,
-                    items: _taskSubjects
+                    value: _subjectOptions.contains(_subject) ? _subject : _subjectOptions.first,
+                    items: _subjectOptions
                         .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                         .toList(),
                     onChanged: (v) {
@@ -446,10 +485,10 @@ class _TodoListScreenState extends State<TodoListScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${task.subject} · ${task.priority.name.toUpperCase()}',
-                                    style: EduxText.mono(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
+                                    '${task.subject} · ${_priorityLabel(task.priority)}',
+                                    style: EduxText.body(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
                                       color: priColor,
                                     ),
                                   ),

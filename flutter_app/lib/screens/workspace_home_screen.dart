@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
 import '../utils/quick_search.dart';
@@ -55,9 +56,30 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _taskTextCtrl = TextEditingController();
   String _searchQuery = '';
-  String _taskSubject = 'Physics';
+  late String _taskSubject;
   TaskPriority _taskPriority = TaskPriority.high;
   bool _showQuickAdd = false;
+
+  List<String> get _subjectOptions => buildOrderedSubjectNames(
+        widget.profile.selectedSubjects,
+        widget.profile.studyLevel,
+        extraFallbacks: const ['O/L General', 'General'],
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _taskSubject = _subjectOptions.first;
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkspaceHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final opts = _subjectOptions;
+    if (!opts.contains(_taskSubject)) {
+      _taskSubject = opts.first;
+    }
+  }
 
   @override
   void dispose() {
@@ -468,14 +490,10 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           EduxDropdown<String>(
-                            value: _taskSubject,
-                            items: const [
-                              'Physics',
-                              'Combined Maths',
-                              'Chemistry',
-                              'Biology',
-                              'O/L General',
-                            ]
+                            value: _subjectOptions.contains(_taskSubject)
+                                ? _taskSubject
+                                : _subjectOptions.first,
+                            items: _subjectOptions
                                 .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                                 .toList(),
                             onChanged: (v) {

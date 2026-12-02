@@ -285,11 +285,10 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
                   children: [
                     if (_query.trim().isNotEmpty) ...[
                       Text(
-                        'SEARCH RESULTS (${searchResults.length})',
-                        style: EduxText.mono(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.9,
+                        'Search Results (${searchResults.length})',
+                        style: EduxText.body(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                           color: isDark ? EduxColors.slate400 : EduxColors.slate500,
                         ),
                       ),
@@ -411,11 +410,10 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                cat.toUpperCase(),
-                                style: EduxText.mono(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.9,
+                                cat,
+                                style: EduxText.body(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                   color: isDark ? EduxColors.slate400 : EduxColors.slate500,
                                 ),
                               ),

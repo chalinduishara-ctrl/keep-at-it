@@ -36,6 +36,7 @@ import type {
   TimetableSlot,
   UserProfile,
 } from '../types/edux';
+import { isScholarEffectivelyOnline, parsePresenceTimestampMs } from '../utils/presence';
 import { normalizeThemeMode } from '../utils/theme';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -58,7 +59,14 @@ import {
 
 const COMMUNITY_EPOCH = Timestamp.fromDate(new Date('2020-01-01T00:00:00.000Z'));
 
-function toIsoString(val: unknown): string {
+let serverClockOffsetMs = 0;
+let lastPresenceWriteLocalMs = 0;
+
+export function getServerAdjustedNowMs(): number {
+  return Date.now() + serverClockOffsetMs;
+}
+
+function toNullableIsoString(val: unknown): string | undefined {
   if (val instanceof Timestamp) {
     return val.toDate().toISOString();
   }
@@ -68,7 +76,28 @@ function toIsoString(val: unknown): string {
   if (typeof val === 'string' && val.length > 0) {
     return val;
   }
-  return new Date().toISOString();
+  return undefined;
+}
+
+function maybeCalibrateServerClock(hasPendingWrites: boolean, serverUpdatedAt: unknown): void {
+  if (hasPendingWrites) return;
+  const now = Date.now();
+  if (now - lastPresenceWriteLocalMs > 15_000) return;
+  const iso = toNullableIsoString(serverUpdatedAt);
+  const serverMs = parsePresenceTimestampMs(iso);
+  if (serverMs !== null) {
+    serverClockOffsetMs = serverMs - now;
+  }
+}
+
+function isWebWindowActiveAndOnline(): boolean {
+  const visible = typeof document === 'undefined' ? true : document.visibilityState === 'visible';
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  return visible && online;
+}
+
+function toIsoString(val: unknown): string {
+  return toNullableIsoString(val) ?? new Date().toISOString();
 }
 
 function makeDocId(prefix: string): string {
@@ -144,6 +173,8 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
         });
       });
 
+      const activeNow = isWebWindowActiveAndOnline();
+
       batch.set(publicRef, {
         uid,
         displayName,
@@ -153,7 +184,7 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
         totalStudyMinutes: 0,
         sessionsCompleted: 0,
         followersCount: 0,
-        isOnline: true,
+        isOnline: activeNow,
         publicProfile: true,
         updatedAt: serverTimestamp(),
       });
@@ -165,6 +196,7 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
         updatedAt: serverTimestamp(),
       });
 
+      const activeNow = isWebWindowActiveAndOnline();
       if (!pubSnap.exists()) {
         batch.set(publicRef, {
           uid,
@@ -175,7 +207,7 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
           totalStudyMinutes: Number(data.totalStudyMinutes) || 0,
           sessionsCompleted: Number(data.sessionsCompleted) || 0,
           followersCount: 0,
-          isOnline: Boolean(data.settings?.showOnlineStatus ?? true),
+          isOnline: Boolean(data.settings?.publicProfile ?? true) && Boolean(data.settings?.showOnlineStatus ?? true) && activeNow,
           publicProfile: Boolean(data.settings?.publicProfile ?? true),
           updatedAt: serverTimestamp(),
         });
@@ -183,7 +215,7 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
         const isPublic = Boolean(data.settings?.publicProfile ?? true);
         const showOnline = Boolean(data.settings?.showOnlineStatus ?? true);
         batch.update(publicRef, {
-          isOnline: isPublic && showOnline,
+          isOnline: isPublic && showOnline && activeNow,
           publicProfile: isPublic,
           photoURL: photoURL || sanitizePhotoUrl(data.photoURL),
           updatedAt: serverTimestamp(),
@@ -191,22 +223,28 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
       }
     }
 
+    lastPresenceWriteLocalMs = Date.now();
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath || publicPath);
   }
 }
 
-export async function setScholarOffline(uid: string): Promise<void> {
+export async function setScholarPresenceInDb(uid: string, online: boolean): Promise<void> {
   if (!isValidBlueprintId(uid)) return;
+  lastPresenceWriteLocalMs = Date.now();
   try {
     await updateDoc(doc(db, 'publicProfiles', uid), {
-      isOnline: false,
+      isOnline: Boolean(online),
       updatedAt: serverTimestamp(),
     });
   } catch {
-    // Ignore on signout teardown if network or auth already closed
+    // Ignore on transient network loss or signout teardown
   }
+}
+
+export async function setScholarOffline(uid: string): Promise<void> {
+  return setScholarPresenceInDb(uid, false);
 }
 
 export function subscribeUserWorkspace(
@@ -219,6 +257,7 @@ export function subscribeUserWorkspace(
     (snap) => {
       if (!snap.exists()) return;
       const d = snap.data();
+      maybeCalibrateServerClock(snap.metadata.hasPendingWrites, d.updatedAt);
       const rawSettings = (d.settings ?? {}) as Partial<AppSettings>;
       const settings: AppSettings = {
         ...INITIAL_WORKSPACE_STATE.settings,
@@ -291,13 +330,26 @@ export function subscribePublicProfiles(
   return onSnapshot(
     q,
     (snap) => {
+      const adjustedNowMs = getServerAdjustedNowMs();
       const list: PeerScholar[] = [];
       snap.docs.forEach((docSnap) => {
         const d = docSnap.data();
-        if (d.uid === currentUid) return;
+        if (d.uid === currentUid) {
+          maybeCalibrateServerClock(docSnap.metadata.hasPendingWrites, d.updatedAt);
+          return;
+        }
         const approxLat = sanitizeCoordinate(d.approxLat, -90, 90);
         const approxLng = sanitizeCoordinate(d.approxLng, -180, 180);
         const locationLabel = sanitizeLocationLabel(d.locationLabel);
+        const rawOnline = Boolean(d.isOnline);
+        const lastSeenAt =
+          toNullableIsoString(d.updatedAt) ??
+          (docSnap.metadata.hasPendingWrites ? new Date(adjustedNowMs).toISOString() : undefined);
+        const effectiveOnline = isScholarEffectivelyOnline({
+          isOnlineFlag: rawOnline,
+          lastSeenAt,
+          nowMs: adjustedNowMs,
+        });
         list.push({
           uid: d.uid,
           displayName: d.displayName ?? 'Scholar',
@@ -306,7 +358,9 @@ export function subscribePublicProfiles(
           bio: d.bio ?? '',
           totalStudyMinutes: Number(d.totalStudyMinutes) || 0,
           sessionsCompleted: Number(d.sessionsCompleted) || 0,
-          isOnline: Boolean(d.isOnline),
+          isOnline: effectiveOnline,
+          rawIsOnline: rawOnline,
+          lastSeenAt,
           followersCount: Number(d.followersCount) || 0,
           mutualCount: 0,
           ...(approxLat !== undefined ? { approxLat } : {}),

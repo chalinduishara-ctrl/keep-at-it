@@ -50,6 +50,13 @@ const writeRateLimit = createRateLimiter({
   keyPrefix: 'write',
 });
 
+const apkChunkRateLimit = createRateLimiter({
+  windowMs: SERVER_CONFIG.rateLimit.writeWindowMs,
+  maxRequests: 120,
+  maxTrackedKeys: SERVER_CONFIG.rateLimit.maxTrackedKeys,
+  keyPrefix: 'apk-chunk',
+});
+
 // Per-UID anti-abuse cooldown tracking for focus check-ins (bounded)
 const focusCooldownMap = new Map<string, number>();
 const MAX_FOCUS_TRACKED_USERS = 10_000;
@@ -241,7 +248,135 @@ export function createApiRouter(): Router {
     stream.pipe(res);
   });
 
-  // Admin-only APK upload / replace (verified Firebase Auth token + admin email required)
+  // Admin-only chunked APK upload lifecycle (safe under 32 MB Cloud Run / proxy limits)
+  router.post(
+    '/v1/app-release/upload/init',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        res.status(403).json({ error: 'Only the workspace administrator can upload APK releases.' });
+        return;
+      }
+
+      const body = req.body as Record<string, unknown> | null;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        res.status(400).json({ error: 'Invalid upload initialization payload.' });
+        return;
+      }
+
+      const fileName = typeof body.fileName === 'string' ? body.fileName : '';
+      const version = typeof body.version === 'string' ? body.version : '';
+      const releaseNotes = typeof body.releaseNotes === 'string' ? body.releaseNotes : '';
+      const totalBytes = typeof body.totalBytes === 'number' ? body.totalBytes : Number.NaN;
+      const totalChunks = typeof body.totalChunks === 'number' ? body.totalChunks : Number.NaN;
+
+      try {
+        const session = await apkReleaseStore.initChunkUpload({
+          ownerUid: req.authUser.uid,
+          rawFileName: fileName,
+          rawVersion: version,
+          rawNotes: releaseNotes,
+          totalBytes,
+          totalChunks,
+        });
+        res.status(201).json(session);
+      } catch (err) {
+        if (err instanceof ApkUploadError) {
+          res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
+          return;
+        }
+        res.status(500).json({ error: 'Failed to initialize APK upload.' });
+      }
+    }
+  );
+
+  router.post(
+    '/v1/app-release/upload/:uploadId/chunk/:index',
+    requireVerifiedAuth,
+    apkChunkRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        req.resume();
+        res.status(403).json({ error: 'Only the workspace administrator can upload APK releases.' });
+        return;
+      }
+
+      const uploadId = String(req.params.uploadId ?? '');
+      const chunkIndex = Number(req.params.index);
+      if (!Number.isInteger(chunkIndex) || chunkIndex < 0) {
+        req.resume();
+        res.status(400).json({ error: 'Invalid APK upload chunk index.' });
+        return;
+      }
+
+      try {
+        const progress = await apkReleaseStore.appendChunkStream(
+          uploadId,
+          req.authUser.uid,
+          chunkIndex,
+          req
+        );
+        res.status(200).json(progress);
+      } catch (err) {
+        req.resume();
+        if (err instanceof ApkUploadError) {
+          res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
+          return;
+        }
+        res.status(500).json({ error: 'Failed to store APK upload chunk.' });
+      }
+    }
+  );
+
+  router.post(
+    '/v1/app-release/upload/:uploadId/complete',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        res.status(403).json({ error: 'Only the workspace administrator can upload APK releases.' });
+        return;
+      }
+
+      const uploadId = String(req.params.uploadId ?? '');
+      try {
+        const manifest = await apkReleaseStore.completeChunkUpload(uploadId, req.authUser.uid);
+        res.status(201).json({
+          available: true,
+          release: manifest,
+        });
+      } catch (err) {
+        if (err instanceof ApkUploadError) {
+          res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
+          return;
+        }
+        res.status(500).json({ error: 'Failed to finalize uploaded APK release.' });
+      }
+    }
+  );
+
+  router.delete(
+    '/v1/app-release/upload/:uploadId',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        res.status(403).json({ error: 'Only the workspace administrator can manage APK uploads.' });
+        return;
+      }
+
+      const uploadId = String(req.params.uploadId ?? '');
+      await apkReleaseStore.abortChunkUpload(uploadId, req.authUser.uid);
+      res.status(200).json({ aborted: true });
+    }
+  );
+
+  // Admin-only single-stream APK upload / replace (kept for small APKs or direct API uploads)
   router.post(
     '/v1/app-release',
     requireVerifiedAuth,

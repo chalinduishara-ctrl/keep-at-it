@@ -1,15 +1,21 @@
-import React, { useState } from 'react';
-import { Clock, MapPin, Plus, Trash2, X } from 'lucide-react';
-import type { TimetableSlot } from '../types/edux';
+import React, { useMemo, useState } from 'react';
+import { Clock, MapPin, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import type { StudyLevel, StudyTask, TimetableSlot } from '../types/edux';
+import { isRoutineOrBreakSlot } from '../utils/studyProgressAnalytics';
+import { SmartTimetableWizardModal } from './SmartTimetableWizardModal';
 
 interface TimetableProps {
   timetable: Record<string, TimetableSlot>;
+  selectedSubjects?: string[];
+  studyLevel?: StudyLevel;
+  tasks?: StudyTask[];
   onSaveSlot: (slot: TimetableSlot) => void;
   onDeleteSlot: (slotId: string) => void;
+  onReplaceTimetable?: (nextTimetable: Record<string, TimetableSlot>) => void;
 }
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-const HOURS = Array.from({ length: 14 }, (_, i) => i + 7); // 07:00 - 20:00
+const HOURS = Array.from({ length: 18 }, (_, i) => i + 5); // 05:00 - 22:00
 
 const SLOT_COLORS: Record<TimetableSlot['color'], string> = {
   sky: 'bg-sky-50 dark:bg-sky-500/15 border-sky-200 dark:border-sky-400/35 text-sky-900 dark:text-sky-100',
@@ -23,8 +29,12 @@ const DAY_NAMES_SUNDAY_FIRST = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 
 export const Timetable: React.FC<TimetableProps> = ({
   timetable,
+  selectedSubjects,
+  studyLevel,
+  tasks = [],
   onSaveSlot,
   onDeleteSlot,
+  onReplaceTimetable,
 }) => {
   const [selectedDayMobile, setSelectedDayMobile] = useState(() => DAY_NAMES_SUNDAY_FIRST[new Date().getDay()] ?? 'MON');
   const [editingKey, setEditingKey] = useState<{ day: string; hour: number; id: string } | null>(null);
@@ -33,6 +43,16 @@ export const Timetable: React.FC<TimetableProps> = ({
   const [timeLabel, setTimeLabel] = useState('');
   const [color, setColor] = useState<TimetableSlot['color']>('sky');
   const [error, setError] = useState('');
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+  const studyHoursCount = useMemo(
+    () =>
+      Object.values(timetable).filter(
+        (slot) => slot.subject.trim().length > 0 && !isRoutineOrBreakSlot(slot)
+      ).length,
+    [timetable]
+  );
 
   const openEditor = (day: string, hour: number) => {
     const id = `${day}-${hour}`;
@@ -70,21 +90,70 @@ export const Timetable: React.FC<TimetableProps> = ({
     setEditingKey(null);
   };
 
+  const totalBlocksCount = Object.keys(timetable).length;
+
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               Weekly Study Timetable
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Tap any time slot to schedule, edit, or clear a study session.
+              Build an exam-smart weekly schedule automatically or tap any slot to customize.
             </p>
           </div>
-          <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-            {Object.keys(timetable).length} scheduled blocks
-          </span>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums mr-1">
+              {studyHoursCount}h study · {totalBlocksCount} blocks
+            </span>
+            {onReplaceTimetable && (
+              <button
+                type="button"
+                onClick={() => setWizardOpen(true)}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Smart Timetable Builder
+              </button>
+            )}
+            {onReplaceTimetable && totalBlocksCount > 0 && (
+              confirmClearOpen ? (
+                <div className="inline-flex items-center gap-1.5 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-2.5 py-1">
+                  <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-200">
+                    Clear all?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReplaceTimetable({});
+                      setConfirmClearOpen(false);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearOpen(false)}
+                    className="px-2 py-1 rounded-lg text-slate-600 dark:text-slate-300 text-[11px] font-semibold cursor-pointer"
+                  >
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearOpen(true)}
+                  className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Clear
+                </button>
+              )
+            )}
+          </div>
         </div>
 
         {/* Mobile Day Selector */}
@@ -314,6 +383,16 @@ export const Timetable: React.FC<TimetableProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {wizardOpen && onReplaceTimetable && (
+        <SmartTimetableWizardModal
+          studyLevel={studyLevel}
+          selectedSubjects={selectedSubjects}
+          tasks={tasks}
+          onApply={onReplaceTimetable}
+          onClose={() => setWizardOpen(false)}
+        />
       )}
     </div>
   );

@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/seed_data.dart';
+import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
 import '../utils/study_stats.dart';
 import '../widgets/edux_ui.dart';
@@ -25,6 +27,8 @@ class FocusTimerScreen extends StatefulWidget {
   final int totalStudyMinutes;
   final int sessionsCompleted;
   final bool soundEffects;
+  final List<String> selectedSubjects;
+  final StudyLevel? studyLevel;
   final void Function(int minutes, {bool completeSession}) onLogStudyMinutes;
   final VoidCallback onToggleSound;
 
@@ -33,6 +37,8 @@ class FocusTimerScreen extends StatefulWidget {
     required this.totalStudyMinutes,
     required this.sessionsCompleted,
     required this.soundEffects,
+    this.selectedSubjects = const [],
+    this.studyLevel,
     required this.onLogStudyMinutes,
     required this.onToggleSound,
   });
@@ -47,9 +53,32 @@ class _FocusTimerScreenState extends State<FocusTimerScreen> {
   bool _isRunning = false;
   bool _justCompleted = false;
   int _sessionLoggedToday = 0;
-  String _selectedSubject = 'Physics';
+  late String _selectedSubject;
   int _elapsedSeconds = 0;
   Timer? _timer;
+
+  List<String> get _subjectOptions => buildOrderedSubjectNames(
+        widget.selectedSubjects,
+        widget.studyLevel,
+        extraFallbacks: const ['O/L Revision', 'General'],
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSubject = _subjectOptions.first;
+  }
+
+  @override
+  void didUpdateWidget(covariant FocusTimerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final opts = _subjectOptions;
+    if (!_isRunning &&
+        (!opts.contains(_selectedSubject) ||
+            (oldWidget.selectedSubjects.isEmpty && widget.selectedSubjects.isNotEmpty))) {
+      _selectedSubject = opts.first;
+    }
+  }
 
   @override
   void dispose() {
@@ -277,10 +306,9 @@ class _FocusTimerScreenState extends State<FocusTimerScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        _selectedSubject.toUpperCase(),
-                        style: EduxText.mono(
-                          fontSize: 10.5,
-                          letterSpacing: 1.4,
+                        _selectedSubject,
+                        style: EduxText.body(
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: isDark ? EduxColors.sky300 : EduxColors.sky700,
                         ),
@@ -319,20 +347,12 @@ class _FocusTimerScreenState extends State<FocusTimerScreen> {
             runSpacing: 10,
             children: [
               EduxDropdown<String>(
-                value: _selectedSubject,
-                items: const [
-                  'Physics',
-                  'Combined Maths',
-                  'Chemistry',
-                  'Biology',
-                  'ICT',
-                  'Accounting',
-                  'Economics',
-                  'Mathematics',
-                  'Science',
-                  'O/L Revision',
-                  'General',
-                ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                value: _subjectOptions.contains(_selectedSubject)
+                    ? _selectedSubject
+                    : _subjectOptions.first,
+                items: _subjectOptions
+                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .toList(),
                 onChanged: (v) {
                   if (v != null) setState(() => _selectedSubject = v);
                 },

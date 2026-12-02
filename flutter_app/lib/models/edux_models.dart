@@ -312,6 +312,8 @@ class PeerScholar {
   final int totalStudyMinutes;
   final int sessionsCompleted;
   final bool isOnline;
+  final bool? rawIsOnline;
+  final String? lastSeenAt;
   final int followersCount;
   final int mutualCount;
   final double? approxLat;
@@ -327,12 +329,37 @@ class PeerScholar {
     required this.totalStudyMinutes,
     this.sessionsCompleted = 0,
     required this.isOnline,
+    this.rawIsOnline,
+    this.lastSeenAt,
     required this.followersCount,
     required this.mutualCount,
     this.approxLat,
     this.approxLng,
     this.locationLabel,
   });
+
+  PeerScholar copyWith({
+    bool? isOnline,
+    bool? rawIsOnline,
+    String? lastSeenAt,
+  }) =>
+      PeerScholar(
+        uid: uid,
+        displayName: displayName,
+        photoURL: photoURL,
+        stream: stream,
+        bio: bio,
+        totalStudyMinutes: totalStudyMinutes,
+        sessionsCompleted: sessionsCompleted,
+        isOnline: isOnline ?? this.isOnline,
+        rawIsOnline: rawIsOnline ?? this.rawIsOnline,
+        lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+        followersCount: followersCount,
+        mutualCount: mutualCount,
+        approxLat: approxLat,
+        approxLng: approxLng,
+        locationLabel: locationLabel,
+      );
 }
 
 class ChatMessage {

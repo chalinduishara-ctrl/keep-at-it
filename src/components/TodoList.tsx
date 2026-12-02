@@ -1,10 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import type { StudyTask, TaskPriority } from '../types/edux';
+import { AL_SUBJECTS, OL_SUBJECTS } from '../data/seedData';
+import type { StudyLevel, StudyTask, TaskPriority } from '../types/edux';
 import { calculateTaskSummary } from '../utils/studyStats';
 
 interface TodoListProps {
   tasks: StudyTask[];
+  selectedSubjects?: string[];
+  studyLevel?: StudyLevel;
   onAddTask: (task: StudyTask) => void;
   onToggleTask: (id: string) => void;
   onUpdateTask?: (id: string, patch: Partial<Pick<StudyTask, 'text' | 'subject' | 'priority'>>) => void;
@@ -14,7 +17,7 @@ interface TodoListProps {
 
 type TaskFilter = 'all' | 'active' | 'completed';
 
-const SUBJECT_OPTIONS = [
+const BASE_SUBJECT_OPTIONS = [
   'Physics',
   'Combined Maths',
   'Chemistry',
@@ -42,18 +45,46 @@ const PRIORITY_STYLE: Record<TaskPriority, string> = {
 
 export const TodoList: React.FC<TodoListProps> = ({
   tasks,
+  selectedSubjects = [],
+  studyLevel,
   onAddTask,
   onToggleTask,
   onUpdateTask,
   onDeleteTask,
   onClearCompletedTasks,
 }) => {
+  const subjectOptions = useMemo(() => {
+    const allCatalog = studyLevel === 'ol'
+      ? [...OL_SUBJECTS, ...AL_SUBJECTS]
+      : [...AL_SUBJECTS, ...OL_SUBJECTS];
+    const selectedNames = selectedSubjects
+      .map((id) => allCatalog.find((s) => s.id === id)?.name)
+      .filter((name): name is string => Boolean(name));
+    const levelNames = (studyLevel === 'ol' ? OL_SUBJECTS : AL_SUBJECTS).map((s) => s.name);
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const name of [...selectedNames, ...levelNames, ...BASE_SUBJECT_OPTIONS]) {
+      if (!seen.has(name)) {
+        seen.add(name);
+        ordered.push(name);
+      }
+    }
+    return ordered;
+  }, [selectedSubjects, studyLevel]);
+
   const [text, setText] = useState('');
-  const [subject, setSubject] = useState('Physics');
+  const [subject, setSubject] = useState(() => subjectOptions[0] ?? 'General');
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [search, setSearch] = useState('');
   const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    const first = subjectOptions[0];
+    if (first && (!subjectOptions.includes(subject) || subject === 'Physics')) {
+      setSubject(first);
+    }
+  }, [subjectOptions]);
 
   // Inline task editing state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -158,7 +189,7 @@ export const TodoList: React.FC<TodoListProps> = ({
               aria-label="Task subject"
               className="min-h-[44px] bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-800 dark:text-slate-100 focus:outline-none"
             >
-              {SUBJECT_OPTIONS.map((sub) => (
+              {subjectOptions.map((sub) => (
                 <option key={sub} value={sub}>
                   {sub}
                 </option>
@@ -261,10 +292,10 @@ export const TodoList: React.FC<TodoListProps> = ({
                         aria-label="Edit task subject"
                         className="min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
                       >
-                        {!SUBJECT_OPTIONS.includes(editSubject) && (
+                        {!subjectOptions.includes(editSubject) && (
                           <option value={editSubject}>{editSubject}</option>
                         )}
-                        {SUBJECT_OPTIONS.map((sub) => (
+                        {subjectOptions.map((sub) => (
                           <option key={sub} value={sub}>
                             {sub}
                           </option>

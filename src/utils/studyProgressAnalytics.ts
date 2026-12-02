@@ -13,6 +13,34 @@ import type {
 } from '../types/edux';
 import { buildStudyLeaderboard, calculateTaskSummary } from './studyStats';
 
+const ROUTINE_ROOM_TAGS = new Set([
+  'meal break',
+  'school routine',
+  'recharge break',
+  'rest & sleep',
+]);
+
+const ROUTINE_SUBJECT_NAMES = new Set([
+  'breakfast & prep',
+  'breakfast',
+  'lunch & unwind',
+  'lunch',
+  'dinner & family',
+  'dinner',
+  'school classes',
+  'recharge & hobby break',
+  'recharge break',
+  'rest break',
+  'sleep wind-down',
+]);
+
+export function isRoutineOrBreakSlot(slot: TimetableSlot): boolean {
+  const room = slot.room.trim().toLowerCase();
+  if (ROUTINE_ROOM_TAGS.has(room)) return true;
+  const sub = slot.subject.trim().toLowerCase();
+  return ROUTINE_SUBJECT_NAMES.has(sub);
+}
+
 export interface PriorityBreakdownItem {
   priority: TaskPriority;
   label: string;
@@ -251,7 +279,7 @@ export function buildStudyProgressSnapshot(params: {
 
   for (const slot of Object.values(timetable)) {
     const cleanName = slot.subject.trim();
-    if (!cleanName) continue;
+    if (!cleanName || isRoutineOrBreakSlot(slot)) continue;
     const key = normalizeSubjectKey(cleanName);
     const entry = subjectMap.get(key);
     if (entry) {
@@ -296,7 +324,7 @@ export function buildStudyProgressSnapshot(params: {
     })
     .slice(0, 6);
 
-  // 3. Weekly Rhythm (Mon-Sun planned hours + this week's created/completed tasks)
+  // 3. Weekly Rhythm (Mon-Sun planned study hours + this week's created/completed tasks)
   const weekDateMap = getCurrentWeekDateMap(now);
   const todayJsDay = now.getDay();
   const slotList = Object.values(timetable);
@@ -304,7 +332,7 @@ export function buildStudyProgressSnapshot(params: {
   const weeklyRhythm: WeeklyRhythmDay[] = WEEKDAYS.map((wd) => {
     const targetDateKey = weekDateMap.get(wd.code);
     const plannedHours = slotList.filter(
-      (s) => s.day === wd.code && s.subject.trim().length > 0
+      (s) => s.day === wd.code && s.subject.trim().length > 0 && !isRoutineOrBreakSlot(s)
     ).length;
 
     let tasksCreated = 0;
