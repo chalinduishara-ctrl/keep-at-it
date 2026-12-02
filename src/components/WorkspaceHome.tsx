@@ -378,7 +378,7 @@ export const WorkspaceHome: React.FC<WorkspaceHomeProps> = ({
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 {taskSummary.completed > 0
                   ? `You completed all ${taskSummary.completed} study tasks.`
-                  : 'Add what you plan to revise next so you see it right when you open EduX.'}
+                  : 'Add what you plan to revise next so you see it right when you open Do at it.'}
               </p>
             </div>
           )}

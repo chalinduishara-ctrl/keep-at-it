@@ -3,6 +3,7 @@ import { Award, Check, Edit3, LogOut, Plus, Trophy, X } from 'lucide-react';
 import { AL_STREAM_OPTIONS, AL_SUBJECTS, DEFAULT_OL_SUBJECT_IDS, OL_SUBJECTS } from '../data/seedData';
 import type { PeerScholar, StudyLevel, UserProfile } from '../types/edux';
 import { buildStudyLeaderboard } from '../utils/studyStats';
+import { sanitizeImageDataUrl } from '../lib/validation';
 import { ScholarAvatar } from './ScholarAvatar';
 
 interface ProfileViewProps {
@@ -247,13 +248,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   key={item.id}
                   className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white/75 dark:bg-slate-900/60 overflow-hidden p-3 space-y-1.5"
                 >
-                  {item.dataUrl && (
-                    <img
-                      src={item.dataUrl}
-                      alt={item.title}
-                      className="w-full h-24 object-cover rounded-xl mb-2"
-                    />
-                  )}
+                  {(() => {
+                    const safeDataUrl = sanitizeImageDataUrl(item.dataUrl);
+                    return safeDataUrl ? (
+                      <img
+                        src={safeDataUrl}
+                        alt={item.title}
+                        className="w-full h-24 object-cover rounded-xl mb-2"
+                      />
+                    ) : null;
+                  })()}
                   <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{item.title}</p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">{item.caption}</p>
                 </div>

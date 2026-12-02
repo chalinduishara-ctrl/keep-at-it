@@ -1,4 +1,4 @@
-import type { StudyLevel, TaskPriority } from '../types/edux';
+import type { StudyLevel, TaskPriority, TermNumber } from '../types/edux';
 
 // Verbatim blueprint constraints from firebase-blueprint.json
 export const BLUEPRINT_LIMITS = {
@@ -29,7 +29,12 @@ export const BLUEPRINT_LIMITS = {
   maxFollowing: 500,
   minAge: 10,
   maxAge: 60,
+  minGrade: 6,
+  maxGrade: 13,
+  minTerm: 1,
+  maxTerm: 3,
   maxSelectedSubjects: 15,
+  maxLocationLabelLength: 60,
 } as const;
 
 export const ADMIN_EMAILS = ['chalinduishara@gmail.com'] as const;
@@ -58,6 +63,9 @@ export function sanitizeSafeHttpUrl(rawUrl: string): string | null {
   if (typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return null;
+  }
   const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
@@ -76,11 +84,14 @@ export function sanitizePhotoUrl(rawUrl?: string | null): string {
   return safe ? safe.slice(0, BLUEPRINT_LIMITS.maxPhotoUrlLength) : '';
 }
 
+const SAFE_IMAGE_DATA_URL_PATTERN = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
 export function sanitizeImageDataUrl(raw?: string): string | undefined {
   if (!raw || typeof raw !== 'string') return undefined;
-  if (!raw.startsWith('data:image/')) return undefined;
-  if (raw.length > BLUEPRINT_LIMITS.maxPostImageLength) return undefined;
-  return raw;
+  const trimmed = raw.trim();
+  if (trimmed.length > BLUEPRINT_LIMITS.maxPostImageLength) return undefined;
+  if (!SAFE_IMAGE_DATA_URL_PATTERN.test(trimmed)) return undefined;
+  return trimmed;
 }
 
 export function normalizePriority(val: string): TaskPriority {
@@ -119,3 +130,35 @@ export function sanitizeSelectedSubjects(raw: unknown): string[] {
   }
   return unique;
 }
+
+export function sanitizeGrade(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n)) return undefined;
+  const rounded = Math.round(n);
+  if (rounded < BLUEPRINT_LIMITS.minGrade || rounded > BLUEPRINT_LIMITS.maxGrade) return undefined;
+  return rounded;
+}
+
+export function sanitizeTerm(raw: unknown): TermNumber | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n)) return undefined;
+  const rounded = Math.round(n);
+  if (rounded === 1 || rounded === 2 || rounded === 3) return rounded;
+  return undefined;
+}
+
+export function sanitizeCoordinate(raw: unknown, min: number, max: number): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return undefined;
+  return Math.round(n * 20) / 20;
+}
+
+export function sanitizeLocationLabel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().slice(0, BLUEPRINT_LIMITS.maxLocationLabelLength);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+

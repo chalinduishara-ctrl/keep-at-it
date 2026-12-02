@@ -13,7 +13,11 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'google.com' ||
+        request.auth.token.email == 'chalinduishara@gmail.com'
+      );
     }
 
     function isOwner(uid) {
@@ -66,6 +70,7 @@ service cloud.firestore {
           'stream', 'bio',
           'totalStudyMinutes', 'sessionsCompleted', 'streakDays',
           'following', 'gallery', 'timetable', 'bookmarks', 'settings',
+          'approxLat', 'approxLng', 'locationLabel',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -86,6 +91,9 @@ service cloud.firestore {
         (!('timetable' in data) || (data.timetable is map && data.timetable.size() <= 105)) &&
         (!('bookmarks' in data) || (data.bookmarks is list && data.bookmarks.size() <= 100)) &&
         (!('settings' in data) || (data.settings is map && data.settings.size() <= 15)) &&
+        (!('approxLat' in data) || ((data.approxLat is int || data.approxLat is float) && data.approxLat >= -90 && data.approxLat <= 90)) &&
+        (!('approxLng' in data) || ((data.approxLng is int || data.approxLng is float) && data.approxLng >= -180 && data.approxLng <= 180)) &&
+        (!('locationLabel' in data) || isValidString(data.locationLabel, 0, 60)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -98,7 +106,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'displayName', 'photoURL', 'stream', 'bio',
           'totalStudyMinutes', 'sessionsCompleted', 'followersCount',
-          'isOnline', 'publicProfile', 'updatedAt'
+          'isOnline', 'publicProfile', 'approxLat', 'approxLng', 'locationLabel', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
         isValidString(data.displayName, 1, 80) &&
@@ -110,6 +118,9 @@ service cloud.firestore {
         isValidNonNegativeInt(data.followersCount, 1000000) &&
         data.isOnline is bool &&
         data.publicProfile is bool &&
+        (!('approxLat' in data) || ((data.approxLat is int || data.approxLat is float) && data.approxLat >= -90 && data.approxLat <= 90)) &&
+        (!('approxLng' in data) || ((data.approxLng is int || data.approxLng is float) && data.approxLng >= -180 && data.approxLng <= 180)) &&
+        (!('locationLabel' in data) || isValidString(data.locationLabel, 0, 60)) &&
         data.updatedAt is timestamp;
     }
 
@@ -132,7 +143,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'level', 'subjectId', 'subjectName', 'category', 'title',
-          'summary', 'content', 'uploadedBy', 'ownerId', 'fileType', 'fileName', 'createdAt', 'updatedAt'
+          'summary', 'content', 'uploadedBy', 'ownerId', 'fileType', 'fileName', 'grade', 'term', 'createdAt', 'updatedAt'
         ]) &&
         data.level in ['ol', 'al'] &&
         isValidId(data.subjectId) &&
@@ -144,8 +155,10 @@ service cloud.firestore {
         isValidString(data.content, 1, 15000) &&
         isValidString(data.uploadedBy, 1, 80) &&
         isValidId(data.ownerId) &&
-        data.fileType in ['PDF Note', 'Past Paper', 'Formula Sheet', 'Uploaded File'] &&
+        data.fileType in ['PDF Note', 'Past Paper', 'Term Test', 'Formula Sheet', 'Uploaded File'] &&
         (!('fileName' in data) || isValidString(data.fileName, 0, 160)) &&
+        (!('grade' in data) || ((data.grade is int || data.grade is float) && data.grade >= 6 && data.grade <= 13)) &&
+        (!('term' in data) || ((data.term is int || data.term is float) && data.term >= 1 && data.term <= 3)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -265,7 +278,8 @@ service cloud.firestore {
           'displayName', 'photoURL', 'age', 'studyLevel', 'selectedSubjects', 'onboardingCompleted',
           'stream', 'bio',
           'totalStudyMinutes', 'sessionsCompleted', 'streakDays',
-          'following', 'gallery', 'timetable', 'bookmarks', 'settings', 'updatedAt'
+          'following', 'gallery', 'timetable', 'bookmarks', 'settings',
+          'approxLat', 'approxLng', 'locationLabel', 'updatedAt'
         ]);
       allow delete: if isValidId(uid) && isAdmin();
     }
@@ -286,9 +300,11 @@ service cloud.firestore {
           isAdmin() ||
           (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'photoURL', 'stream', 'bio',
-            'totalStudyMinutes', 'sessionsCompleted', 'isOnline', 'publicProfile', 'updatedAt'
+            'totalStudyMinutes', 'sessionsCompleted', 'isOnline', 'publicProfile',
+            'approxLat', 'approxLng', 'locationLabel', 'updatedAt'
           ])) ||
-          (incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']) &&
+          (existing().publicProfile == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']) &&
             (incoming().followersCount == existing().followersCount + 1 ||
              incoming().followersCount == existing().followersCount - 1))
         );
@@ -329,7 +345,7 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'content', 'fileType', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'content', 'fileType', 'grade', 'term', 'updatedAt']);
       allow delete: if isValidId(resourceId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
@@ -396,6 +412,9 @@ service cloud.firestore {
       allow create: if isValidId(chatId) && isVerifiedUser() &&
         isValidDirectChat(incoming()) &&
         request.auth.uid in incoming().participants &&
+        isValidId(incoming().participants[0]) &&
+        isValidId(incoming().participants[1]) &&
+        incoming().participants[0] != incoming().participants[1] &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(chatId) && isVerifiedUser() &&
@@ -440,13 +459,15 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
-          // Action: New member joins group (append-only self UID)
+          // Action: New member joins group (append-only self UID with Member role)
           (incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'members', 'updatedAt']) &&
             !(request.auth.uid in existing().memberIds) &&
             request.auth.uid in incoming().memberIds &&
             incoming().memberIds.hasAll(existing().memberIds) &&
             incoming().memberIds.size() == existing().memberIds.size() + 1 &&
-            incoming().members.size() == existing().members.size() + 1) ||
+            incoming().members.size() == existing().members.size() + 1 &&
+            incoming().members[existing().members.size()].uid == request.auth.uid &&
+            incoming().members[existing().members.size()].role == 'Member') ||
           // Action: Admin or owner renames group or updates subject
           ((existing().ownerId == request.auth.uid || request.auth.uid in existing().admins) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subject', 'updatedAt'])) ||

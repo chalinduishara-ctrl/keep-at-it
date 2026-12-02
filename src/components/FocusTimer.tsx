@@ -94,6 +94,22 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
     return () => window.clearInterval(interval);
   }, [isRunning, localSound]);
 
+  useEffect(() => {
+    const defaultTitle = 'Do at it — Smart Study & Scholar Workspace';
+    if (!isRunning) {
+      document.title = defaultTitle;
+      return;
+    }
+    const { minutes, seconds } = formatTimerSeconds(secondsLeft);
+    document.title = `${minutes}:${seconds} · ${subject} — Do at it`;
+  }, [isRunning, secondsLeft, subject]);
+
+  useEffect(() => {
+    return () => {
+      document.title = 'Do at it — Smart Study & Scholar Workspace';
+    };
+  }, []);
+
   const selectPreset = (preset: (typeof PRESETS)[number]) => {
     setIsRunning(false);
     setIsFinished(false);
@@ -149,7 +165,7 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
 
         {/* Presets & Subject */}
         <div className="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          <div className="grid grid-cols-2 sm:inline-flex gap-1 p-1 rounded-xl bg-sky-50/90 dark:bg-slate-900/80 border border-sky-200/80 dark:border-sky-500/25" role="group" aria-label="Timer presets">
+          <div className="grid grid-cols-2 sm:inline-flex gap-1 p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10" role="group" aria-label="Timer presets">
             {PRESETS.map((p) => (
               <button
                 key={p.id}
@@ -180,8 +196,14 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
               <option value="Combined Maths">Combined Maths</option>
               <option value="Chemistry">Chemistry</option>
               <option value="Biology">Biology</option>
-              <option value="O/L Revision">O/L Revision</option>
               <option value="ICT">ICT</option>
+              <option value="Accounting">Accounting</option>
+              <option value="Economics">Economics</option>
+              <option value="Engineering Tech">Engineering Tech</option>
+              <option value="Mathematics">O/L Mathematics</option>
+              <option value="Science">O/L Science</option>
+              <option value="O/L Revision">O/L Revision</option>
+              <option value="General">General</option>
             </select>
           </div>
         </div>

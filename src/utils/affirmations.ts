@@ -21,7 +21,7 @@ export const ACADEMIC_AFFIRMATIONS: AcademicAffirmation[] = [
   {
     id: 'aff-3',
     quote: 'Every past paper you solve today turns tomorrow’s exam hall into familiar ground.',
-    author: 'EduX Study Principle',
+    author: 'Do at it Study Principle',
     focus: 'Preparation',
   },
   {
@@ -45,7 +45,7 @@ export const ACADEMIC_AFFIRMATIONS: AcademicAffirmation[] = [
   {
     id: 'aff-7',
     quote: 'You do not have to master the entire syllabus tonight—only the next single page.',
-    author: 'EduX Study Principle',
+    author: 'Do at it Study Principle',
     focus: 'Momentum',
   },
   {

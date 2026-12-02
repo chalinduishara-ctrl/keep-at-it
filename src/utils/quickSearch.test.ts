@@ -21,3 +21,9 @@ test('searchWorkspaceItems locates tools by keyword like pomodoro', () => {
   const results = searchWorkspaceItems('pomodoro', INITIAL_WORKSPACE_STATE.resources, INITIAL_WORKSPACE_STATE.tasks);
   assert.equal(results[0]?.targetTab, 'timer');
 });
+
+test('searchWorkspaceItems locates Download App by apk keyword', () => {
+  const results = searchWorkspaceItems('apk', INITIAL_WORKSPACE_STATE.resources, INITIAL_WORKSPACE_STATE.tasks);
+  assert.equal(results[0]?.targetTab, 'download');
+});
+

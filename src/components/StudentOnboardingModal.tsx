@@ -6,6 +6,7 @@ import {
   DEFAULT_OL_SUBJECT_IDS,
   OL_SUBJECTS,
 } from '../data/seedData';
+import { inferSchoolGradeFromAge } from '../utils/termTests';
 import type { StudyLevel, UserProfile } from '../types/edux';
 
 interface StudentOnboardingModalProps {
@@ -18,7 +19,7 @@ interface StudentOnboardingModalProps {
   }) => Promise<void>;
 }
 
-const QUICK_AGES = [15, 16, 17, 18, 19, 20];
+const QUICK_AGES = [12, 13, 14, 15, 16, 17, 18, 19];
 
 export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
   profile,
@@ -128,7 +129,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
                 Personalize Your Study Workspace
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Hi {profile.displayName.split(' ')[0]}, tell us your exam &amp; subjects so EduX organizes everything for you.
+                Hi {profile.displayName.split(' ')[0]}, tell us your exam &amp; subjects so Do at it organizes everything for you.
               </p>
             </div>
           </div>
@@ -141,26 +142,28 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
               <label htmlFor="onboard-age" className="text-sm font-bold text-slate-900 dark:text-white">
                 1. Your Age
               </label>
-              <span className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-300">
-                {age} years
+              <span className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
+                {age} years · Grade {inferSchoolGradeFromAge(age)}
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {QUICK_AGES.map((presetAge) => (
-                <button
-                  key={presetAge}
-                  type="button"
-                  onClick={() => setAge(presetAge)}
-                  className={`min-h-[40px] min-w-[44px] px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                    age === presetAge
-                      ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 border-sky-600 dark:border-sky-400'
-                      : 'bg-white/85 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-sky-200/80 dark:border-white/10 hover:bg-sky-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {presetAge}
-                </button>
-              ))}
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10">
+                {QUICK_AGES.map((presetAge) => (
+                  <button
+                    key={presetAge}
+                    type="button"
+                    onClick={() => setAge(presetAge)}
+                    className={`min-h-[38px] min-w-[40px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      age === presetAge
+                        ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
+                    }`}
+                  >
+                    {presetAge}
+                  </button>
+                ))}
+              </div>
               <input
                 id="onboard-age"
                 type="number"
@@ -169,7 +172,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
                 value={age}
                 onChange={(e) => setAge(Number(e.target.value))}
                 aria-label="Enter your age"
-                className="w-20 min-h-[40px] bg-white dark:bg-slate-900/90 border border-sky-200 dark:border-white/15 rounded-xl px-3 py-1.5 text-base sm:text-sm font-mono font-semibold text-slate-900 dark:text-white text-center focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+                className="w-20 min-h-[42px] bg-white dark:bg-slate-900/90 border border-sky-200 dark:border-white/15 rounded-xl px-3 py-1.5 text-base sm:text-sm font-mono font-semibold text-slate-900 dark:text-white text-center focus:outline-none focus:ring-2 focus:ring-sky-500/30"
               />
             </div>
           </section>
@@ -177,20 +180,24 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
           {/* 2. Exam Level */}
           <section className="space-y-2">
             <p className="text-sm font-bold text-slate-900 dark:text-white">2. Current Exam Level</p>
-            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Exam level">
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10"
+              role="radiogroup"
+              aria-label="Exam level"
+            >
               <button
                 type="button"
                 role="radio"
                 aria-checked={studyLevel === 'ol'}
                 onClick={() => handleSelectLevel('ol')}
-                className={`min-h-[68px] p-3.5 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                className={`min-h-[60px] p-3 rounded-lg text-left transition-colors cursor-pointer ${
                   studyLevel === 'ol'
-                    ? 'bg-sky-600 dark:bg-sky-500 border-sky-600 dark:border-sky-400 text-white dark:text-slate-950 shadow-sm'
-                    : 'bg-white/85 dark:bg-slate-800/55 border-sky-200/80 dark:border-white/10 text-slate-900 dark:text-white hover:bg-sky-50 dark:hover:bg-slate-800'
+                    ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
                 }`}
               >
                 <p className="text-sm font-extrabold">G.C.E. O/L</p>
-                <p className={`text-xs mt-0.5 ${studyLevel === 'ol' ? 'opacity-90' : 'text-slate-500 dark:text-slate-400'}`}>
+                <p className={`text-xs mt-0.5 ${studyLevel === 'ol' ? 'text-sky-700/80 dark:text-sky-300/80' : 'text-slate-500 dark:text-slate-400'}`}>
                   Ordinary Level (Gr. 10–11)
                 </p>
               </button>
@@ -200,14 +207,14 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
                 role="radio"
                 aria-checked={studyLevel === 'al'}
                 onClick={() => handleSelectLevel('al')}
-                className={`min-h-[68px] p-3.5 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                className={`min-h-[60px] p-3 rounded-lg text-left transition-colors cursor-pointer ${
                   studyLevel === 'al'
-                    ? 'bg-sky-600 dark:bg-sky-500 border-sky-600 dark:border-sky-400 text-white dark:text-slate-950 shadow-sm'
-                    : 'bg-white/85 dark:bg-slate-800/55 border-sky-200/80 dark:border-white/10 text-slate-900 dark:text-white hover:bg-sky-50 dark:hover:bg-slate-800'
+                    ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
                 }`}
               >
                 <p className="text-sm font-extrabold">G.C.E. A/L</p>
-                <p className={`text-xs mt-0.5 ${studyLevel === 'al' ? 'opacity-90' : 'text-slate-500 dark:text-slate-400'}`}>
+                <p className={`text-xs mt-0.5 ${studyLevel === 'al' ? 'text-sky-700/80 dark:text-sky-300/80' : 'text-slate-500 dark:text-slate-400'}`}>
                   Advanced Level (Gr. 12–13)
                 </p>
               </button>
@@ -218,7 +225,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
           {studyLevel === 'al' && (
             <section className="space-y-2.5">
               <p className="text-sm font-bold text-slate-900 dark:text-white">3. Choose Your A/L Stream</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10">
                 {AL_STREAM_OPTIONS.map((streamOpt) => {
                   const active = alStream === streamOpt.label;
                   return (
@@ -226,19 +233,19 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
                       key={streamOpt.id}
                       type="button"
                       onClick={() => handleSelectAlStream(streamOpt.label)}
-                      className={`min-h-[56px] p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      className={`min-h-[54px] p-3 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         active
-                          ? 'bg-sky-50 dark:bg-sky-500/20 border-sky-500 dark:border-sky-400 text-sky-900 dark:text-white'
-                          : 'bg-white/85 dark:bg-slate-800/50 border-sky-200/80 dark:border-white/10 text-slate-800 dark:text-slate-200 hover:bg-sky-50/70 dark:hover:bg-slate-800'
+                          ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
                       }`}
                     >
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm font-bold truncate">{streamOpt.label.replace('A/L ', '')}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        <p className={`text-[11px] truncate ${active ? 'text-sky-700/80 dark:text-sky-300/80' : 'text-slate-500 dark:text-slate-400'}`}>
                           {streamOpt.description}
                         </p>
                       </div>
-                      {active && <Check className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />}
+                      {active && <Check className="w-4 h-4 text-sky-700 dark:text-sky-300 shrink-0" />}
                     </button>
                   );
                 })}
@@ -258,7 +265,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10">
               {subjectPool.map((sub) => {
                 const picked = selectedSubjects.includes(sub.id);
                 return (
@@ -266,10 +273,10 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
                     key={sub.id}
                     type="button"
                     onClick={() => toggleSubject(sub.id)}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    className={`min-h-[44px] px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       picked
-                        ? 'bg-sky-600 dark:bg-sky-500 border-sky-600 dark:border-sky-400 text-white dark:text-slate-950 font-semibold'
-                        : 'bg-white/85 dark:bg-slate-800/50 border-sky-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
+                        ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm font-semibold'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
                     }`}
                   >
                     <span className="text-xs sm:text-sm truncate">{sub.name}</span>

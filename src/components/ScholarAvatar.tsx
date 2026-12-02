@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { sanitizePhotoUrl } from '../lib/validation';
 
 interface ScholarAvatarProps {
@@ -47,6 +47,10 @@ export const ScholarAvatar: React.FC<ScholarAvatarProps> = ({
   const [imgError, setImgError] = useState(false);
   const safePhoto = sanitizePhotoUrl(photoURL);
   const palette = BG_PALETTES[hashName(name)];
+
+  useEffect(() => {
+    setImgError(false);
+  }, [safePhoto]);
 
   return (
     <div className="relative inline-flex shrink-0">

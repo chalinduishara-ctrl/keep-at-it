@@ -23,7 +23,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('EduX ErrorBoundary caught error:', error, info.componentStack);
+    console.error('Do at it ErrorBoundary caught error:', error, info.componentStack);
   }
 
   render() {

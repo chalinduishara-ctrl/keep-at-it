@@ -69,6 +69,16 @@
         "settings": {
           "type": "object"
         },
+        "approxLat": {
+          "type": "number"
+        },
+        "approxLng": {
+          "type": "number"
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -121,6 +131,16 @@
         },
         "publicProfile": {
           "type": "boolean"
+        },
+        "approxLat": {
+          "type": "number"
+        },
+        "approxLng": {
+          "type": "number"
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 60
         },
         "updatedAt": {
           "type": "string",
@@ -214,11 +234,17 @@
         },
         "fileType": {
           "type": "string",
-          "enum": ["PDF Note", "Past Paper", "Formula Sheet", "Uploaded File"]
+          "enum": ["PDF Note", "Past Paper", "Term Test", "Formula Sheet", "Uploaded File"]
         },
         "fileName": {
           "type": "string",
           "maxLength": 160
+        },
+        "grade": {
+          "type": "number"
+        },
+        "term": {
+          "type": "number"
         },
         "createdAt": {
           "type": "string",

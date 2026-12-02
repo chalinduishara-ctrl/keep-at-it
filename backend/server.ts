@@ -81,7 +81,7 @@ export async function startServer(): Promise<void> {
     } else {
       // Backend-only API mode (e.g., Render API service paired with Firebase Hosting frontend)
       app.get('/', (_req, res) => {
-        res.status(200).json({ service: 'edux-backend', status: 'ok' });
+        res.status(200).json({ service: 'do-at-it-backend', status: 'ok' });
       });
       app.use((_req, res) => {
         res.status(404).json({ error: 'Route not found.' });
@@ -91,7 +91,7 @@ export async function startServer(): Promise<void> {
 
   const server = app.listen(SERVER_CONFIG.port, SERVER_CONFIG.host, () => {
     console.log(
-      `EduX backend + frontend server listening on http://${SERVER_CONFIG.host}:${SERVER_CONFIG.port} (${
+      `Do at it backend + frontend server listening on http://${SERVER_CONFIG.host}:${SERVER_CONFIG.port} (${
         SERVER_CONFIG.isProduction ? 'production' : 'development'
       })`
     );
@@ -113,6 +113,6 @@ export async function startServer(): Promise<void> {
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start EduX server:', err instanceof Error ? err.message : err);
+  console.error('Failed to start Do at it server:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

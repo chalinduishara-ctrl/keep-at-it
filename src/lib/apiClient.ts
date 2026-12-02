@@ -1,5 +1,6 @@
 import { auth } from './firebase';
 import type { AlStreamOption, SubjectDefinition } from '../data/seedData';
+import type { AppReleaseInfo } from '../types/edux';
 import type { AcademicAffirmation } from '../utils/affirmations';
 
 export interface BackendSessionStatus {
@@ -26,6 +27,11 @@ export interface FocusValidationResponse {
   acceptedMinutes: number;
   completeSession: boolean;
   validatedAt: string;
+}
+
+export interface AppReleaseStatusResponse {
+  available: boolean;
+  release: AppReleaseInfo | null;
 }
 
 export class BackendValidationError extends Error {
@@ -158,4 +164,139 @@ export function validateFocusSessionOnBackend(
     method: 'POST',
     body: JSON.stringify({ minutes, completeSession }),
   });
+}
+
+export function getAppReleaseDownloadUrl(): string {
+  return `${API_BASE_URL}/api/v1/app-release/download`;
+}
+
+export async function fetchAppReleaseStatus(): Promise<AppReleaseStatusResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/app-release`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new BackendValidationError(
+        body.error || `Request failed (${res.status})`,
+        res.status
+      );
+    }
+    return (await res.json()) as AppReleaseStatusResponse;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function sendApkUploadXhr(
+  url: string,
+  token: string,
+  file: File,
+  version: string,
+  releaseNotes: string,
+  onProgress?: (pct: number, loaded: number, total: number) => void
+): Promise<AppReleaseStatusResponse> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.timeout = 300_000;
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-Apk-Filename', encodeURIComponent(file.name));
+    xhr.setRequestHeader('X-Apk-Version', encodeURIComponent(version.trim()));
+    xhr.setRequestHeader('X-Apk-Notes', encodeURIComponent(releaseNotes.trim()));
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0 && onProgress) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress(pct, event.loaded, event.total);
+      }
+    };
+
+    xhr.onload = () => {
+      let parsed: { error?: string; available?: boolean; release?: AppReleaseInfo | null } = {};
+      try {
+        parsed = JSON.parse(xhr.responseText || '{}') as typeof parsed;
+      } catch {
+        // Ignore non-JSON body
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({
+          available: Boolean(parsed.available),
+          release: parsed.release ?? null,
+        });
+      } else {
+        reject(
+          new BackendValidationError(
+            parsed.error || `Upload failed (${xhr.status})`,
+            xhr.status || 500
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new BackendValidationError('Network error while uploading APK.', 0));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new BackendValidationError('APK upload timed out. Please try again.', 408));
+    };
+
+    xhr.send(file);
+  });
+}
+
+export async function uploadAppReleaseApk(
+  file: File,
+  options: {
+    version: string;
+    releaseNotes: string;
+    onProgress?: (pct: number, loaded: number, total: number) => void;
+  }
+): Promise<AppReleaseStatusResponse> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new BackendValidationError('Not signed in.', 401);
+  }
+  if (!file.name.toLowerCase().endsWith('.apk')) {
+    throw new BackendValidationError('Only .apk Android package files are allowed.', 400);
+  }
+
+  const url = `${API_BASE_URL}/api/v1/app-release`;
+  const token = await user.getIdToken();
+  try {
+    return await sendApkUploadXhr(
+      url,
+      token,
+      file,
+      options.version,
+      options.releaseNotes,
+      options.onProgress
+    );
+  } catch (err) {
+    if (err instanceof BackendValidationError && err.status === 401) {
+      const refreshedToken = await user.getIdToken(true);
+      return sendApkUploadXhr(
+        url,
+        refreshedToken,
+        file,
+        options.version,
+        options.releaseNotes,
+        options.onProgress
+      );
+    }
+    throw err;
+  }
+}
+
+export function deleteAppReleaseApk(): Promise<{ deleted: boolean; available: boolean; release: null }> {
+  return fetchWithAuth<{ deleted: boolean; available: boolean; release: null }>(
+    '/api/v1/app-release',
+    { method: 'DELETE' }
+  );
 }

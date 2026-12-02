@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, MessageSquare, Shield, Trash2, Users } from 'lucide-react';
+import { BookOpen, MessageSquare, Shield, Smartphone, Trash2, Users } from 'lucide-react';
 import type { PeerScholar, SocialPost, StudyGroup, StudyResource } from '../types/edux';
 
 interface AdminOverviewProps {
@@ -9,6 +9,7 @@ interface AdminOverviewProps {
   groups: StudyGroup[];
   onDeleteResource: (id: string) => void;
   onDeletePost: (id: string) => void;
+  onOpenAppRelease?: () => void;
 }
 
 export const AdminOverview: React.FC<AdminOverviewProps> = ({
@@ -18,13 +19,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   groups,
   onDeleteResource,
   onDeletePost,
+  onOpenAppRelease,
 }) => {
   const onlineScholars = peers.filter((p) => p.isOnline).length + 1;
 
   return (
     <div className="space-y-6">
       <section className="glass-surface rounded-3xl p-6 md:p-8 space-y-6">
-        <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-200/70 dark:border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200/70 dark:border-white/10">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 flex items-center justify-center">
               <Shield className="w-5 h-5" />
@@ -38,6 +40,17 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               </p>
             </div>
           </div>
+
+          {onOpenAppRelease && (
+            <button
+              type="button"
+              onClick={onOpenAppRelease}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs font-bold inline-flex items-center gap-2 shadow-sm shadow-sky-600/20 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Smartphone className="w-4 h-4 shrink-0" />
+              <span>Manage APK Release</span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

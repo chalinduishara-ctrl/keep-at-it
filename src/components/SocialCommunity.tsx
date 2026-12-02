@@ -14,7 +14,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { BLUEPRINT_LIMITS } from '../lib/validation';
+import { BLUEPRINT_LIMITS, sanitizeImageDataUrl } from '../lib/validation';
 import type { PeerScholar, PostComment, SocialPost, StoryItem, UserProfile } from '../types/edux';
 import { ScholarAvatar } from './ScholarAvatar';
 
@@ -33,6 +33,7 @@ interface SocialCommunityProps {
   onCreateStory: (story: StoryItem) => void;
   onMarkStoryViewed?: (storyId: string) => void;
   onToggleFollow: (peerId: string) => void;
+  onMessagePeer?: (peer: PeerScholar) => void;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -60,6 +61,7 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
   onCreateStory,
   onMarkStoryViewed,
   onToggleFollow,
+  onMessagePeer,
 }) => {
   const [postText, setPostText] = useState('');
   const [subjectTag, setSubjectTag] = useState('Physics');
@@ -89,6 +91,19 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
     }, 100);
     return () => window.clearInterval(timer);
   }, [activeStory, storyPlaying]);
+
+  useEffect(() => {
+    if (!activeStory && !showAddStory && !selectedPeer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (selectedPeer) setSelectedPeer(null);
+        else if (showAddStory) setShowAddStory(false);
+        else if (activeStory) setActiveStory(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeStory, showAddStory, selectedPeer]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -282,19 +297,22 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
                   className="w-full bg-white/85 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 rounded-2xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 resize-none"
                 />
 
-                {postImage && (
-                  <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700/80 max-h-60">
-                    <img src={postImage} alt="Uploaded study attachment" className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => setPostImage(undefined)}
-                      aria-label="Remove attached image"
-                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-slate-900/75 text-white cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
+                {(() => {
+                  const safePostImage = sanitizeImageDataUrl(postImage);
+                  return safePostImage ? (
+                    <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700/80 max-h-60">
+                      <img src={safePostImage} alt="Uploaded study attachment" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setPostImage(undefined)}
+                        aria-label="Remove attached image"
+                        className="absolute top-2 right-2 p-1.5 rounded-lg bg-slate-900/75 text-white cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : null;
+                })()}
 
                 {postError && <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{postError}</p>}
 
@@ -315,6 +333,11 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
                       <option value="Combined Maths">Combined Maths</option>
                       <option value="Chemistry">Chemistry</option>
                       <option value="Biology">Biology</option>
+                      <option value="ICT">ICT</option>
+                      <option value="Accounting">Accounting</option>
+                      <option value="Economics">Economics</option>
+                      <option value="O/L Mathematics">O/L Mathematics</option>
+                      <option value="O/L Science">O/L Science</option>
                       <option value="O/L General">O/L General</option>
                     </select>
                   </div>
@@ -367,11 +390,14 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
                     <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">{post.text}</p>
                   )}
 
-                  {post.imageDataUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900">
-                      <img src={post.imageDataUrl} alt="Study post visual" className="w-full max-h-80 object-cover" />
-                    </div>
-                  )}
+                  {(() => {
+                    const safePostVisual = sanitizeImageDataUrl(post.imageDataUrl);
+                    return safePostVisual ? (
+                      <div className="rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900">
+                        <img src={safePostVisual} alt="Study post visual" className="w-full max-h-80 object-cover" />
+                      </div>
+                    ) : null;
+                  })()}
 
                   <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -527,9 +553,10 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Study story viewer"
+          onClick={() => setActiveStory(null)}
           className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
         >
-          <div className="glass-surface-strong w-full max-w-md rounded-3xl overflow-hidden">
+          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl overflow-hidden">
             <div className="p-4 border-b border-slate-200/80 dark:border-slate-700/70 space-y-3">
               <div className="h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div className="h-full bg-sky-600 dark:bg-sky-400 transition-all duration-100" style={{ width: `${storyProgress}%` }} />
@@ -590,9 +617,10 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-story-title"
+          onClick={() => setShowAddStory(false)}
           className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <form onSubmit={handleSubmitStory} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-4">
+          <form onSubmit={handleSubmitStory} onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="add-story-title" className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Publish 24h Study Story
@@ -658,9 +686,10 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="peer-modal-title"
+          onClick={() => setSelectedPeer(null)}
           className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-5">
+          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-5">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3.5">
                 <ScholarAvatar name={selectedPeer.displayName} photoURL={selectedPeer.photoURL} size="lg" online={selectedPeer.isOnline} />
@@ -698,13 +727,33 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onToggleFollow(selectedPeer.uid)}
-              className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              {profile.following.includes(selectedPeer.uid) ? 'Following Scholar' : 'Follow Scholar'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleFollow(selectedPeer.uid)}
+                className={`flex-1 min-h-[42px] py-2.5 px-4 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
+                  profile.following.includes(selectedPeer.uid)
+                    ? 'bg-sky-50 dark:bg-slate-800 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-slate-700'
+                    : 'bg-sky-600 hover:bg-sky-700 text-white'
+                }`}
+              >
+                {profile.following.includes(selectedPeer.uid) ? 'Following Scholar' : 'Follow Scholar'}
+              </button>
+              {onMessagePeer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedPeer;
+                    setSelectedPeer(null);
+                    onMessagePeer(target);
+                  }}
+                  className="flex-1 min-h-[42px] py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Message
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

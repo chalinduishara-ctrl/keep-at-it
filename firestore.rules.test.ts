@@ -57,3 +57,10 @@ test('community list rules use static-query-evaluable createdAt bounds rather th
   assert.doesNotMatch(rulesText, /allow\s+list:[^\n]*resource\.data\.userId\s+is\s+string/);
 });
 
+test('StudyResource rules allow Term Test fileType and bounded grade and term metadata', () => {
+  assert.match(rulesText, /'Term Test'/);
+  assert.match(rulesText, /data\.grade\s*>=\s*6\s*&&\s*data\.grade\s*<=\s*13/);
+  assert.match(rulesText, /data\.term\s*>=\s*1\s*&&\s*data\.term\s*<=\s*3/);
+});
+
+

@@ -1,5 +1,6 @@
 export type StudyLevel = 'ol' | 'al';
 export type ResourceCategory = 'notes' | 'papers';
+export type TermNumber = 1 | 2 | 3;
 export type TaskPriority = 'low' | 'medium' | 'high';
 export type AccentTheme = 'sky' | 'indigo' | 'emerald' | 'rose';
 export type ThemeMode = 'light' | 'dark';
@@ -20,6 +21,9 @@ export interface UserProfile {
   streakDays: number;
   followers: string[];
   following: string[];
+  approxLat?: number;
+  approxLng?: number;
+  locationLabel?: string;
   gallery: Array<{ id: string; title: string; caption: string; dataUrl?: string; likes: string[] }>;
 }
 
@@ -54,8 +58,10 @@ export interface StudyResource {
   uploadedBy: string;
   ownerId: string;
   createdAt: string;
-  fileType: 'PDF Note' | 'Past Paper' | 'Formula Sheet' | 'Uploaded File';
+  fileType: 'PDF Note' | 'Past Paper' | 'Term Test' | 'Formula Sheet' | 'Uploaded File';
   fileName?: string;
+  grade?: number;
+  term?: TermNumber;
 }
 
 export interface PostComment {
@@ -100,9 +106,13 @@ export interface PeerScholar {
   stream: string;
   bio: string;
   totalStudyMinutes: number;
+  sessionsCompleted?: number;
   isOnline: boolean;
   followersCount: number;
   mutualCount: number;
+  approxLat?: number;
+  approxLng?: number;
+  locationLabel?: string;
 }
 
 export interface ChatMessage {
@@ -119,6 +129,8 @@ export interface ChatThread {
   peerId: string;
   peerName: string;
   peerStream: string;
+  peerLocationLabel?: string;
+  lastMessageAt?: string;
   isOnline: boolean;
   messages: ChatMessage[];
 }
@@ -168,6 +180,17 @@ export interface WorkspaceState {
   settings: AppSettings;
 }
 
+export interface AppReleaseInfo {
+  id: string;
+  fileName: string;
+  version: string;
+  releaseNotes: string;
+  sizeBytes: number;
+  sha256: string;
+  uploadedAt: string;
+  downloadCount: number;
+}
+
 export type NavTab =
   | 'edux'
   | 'studies'
@@ -179,4 +202,5 @@ export type NavTab =
   | 'messages'
   | 'profile'
   | 'settings'
+  | 'download'
   | 'admin';

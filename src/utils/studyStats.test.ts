@@ -32,7 +32,7 @@ test('builds sorted study leaderboard including current user', () => {
   const profile: UserProfile = {
     uid: 'me',
     displayName: 'Kavindu Perera',
-    email: 'kavindu@edux.lk',
+    email: 'kavindu@doatit.lk',
     stream: 'A/L Physical Science',
     bio: '',
     totalStudyMinutes: 420,

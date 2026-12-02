@@ -88,16 +88,16 @@ export const Timetable: React.FC<TimetableProps> = ({
         </div>
 
         {/* Mobile Day Selector */}
-        <div className="mt-5 grid grid-cols-7 md:hidden gap-1">
+        <div className="mt-5 grid grid-cols-7 md:hidden p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10 gap-1">
           {DAYS.map((day) => (
             <button
               key={day}
               type="button"
               onClick={() => setSelectedDayMobile(day)}
-              className={`min-h-[40px] py-2 rounded-xl text-[11px] font-bold cursor-pointer ${
+              className={`min-h-[40px] py-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                 selectedDayMobile === day
-                  ? 'bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950'
-                  : 'bg-white/85 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 border border-sky-200 dark:border-sky-500/25'
+                  ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
               }`}
             >
               {day}

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Router, type Response } from 'express';
 import { BoundedTtlCache } from '../cache/ttlCache.ts';
 import { SERVER_CONFIG } from '../config.ts';
@@ -6,9 +7,22 @@ import {
   buildDailyAffirmations,
   type CachedPayloadWithEtag,
 } from '../data/curriculumCatalog.ts';
+import { ApkReleaseStore, ApkUploadError } from '../lib/apkReleaseStore.ts';
 import { requireVerifiedAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
 import { createRateLimiter } from '../middleware/rateLimit.ts';
 import { enforceNoCacheApi, enforceStrictApiOrigin } from '../middleware/security.ts';
+
+const apkReleaseStore = new ApkReleaseStore();
+
+function decodeHeaderValue(raw: string | string[] | undefined): string {
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (!first) return '';
+  try {
+    return decodeURIComponent(first);
+  } catch {
+    return first;
+  }
+}
 
 const apiCache = new BoundedTtlCache<CachedPayloadWithEtag<unknown>>(
   SERVER_CONFIG.cache.maxEntries,
@@ -173,6 +187,120 @@ export function createApiRouter(): Router {
         acceptedMinutes,
         completeSession,
         validatedAt: new Date(now).toISOString(),
+      });
+    }
+  );
+
+  // Public Android APK release metadata (zero PII)
+  router.get('/v1/app-release', readRateLimit, enforceNoCacheApi, async (_req, res) => {
+    const release = await apkReleaseStore.readManifest();
+    res.status(200).json({
+      available: Boolean(release),
+      release,
+    });
+  });
+
+  // Public Android APK binary download stream
+  router.get('/v1/app-release/download', readRateLimit, enforceNoCacheApi, async (req, res) => {
+    const target = await apkReleaseStore.getDownloadTarget();
+    if (!target) {
+      res.status(404).json({ error: 'No Android APK release is currently available.' });
+      return;
+    }
+
+    const { filePath, manifest } = target;
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', `attachment; filename="${manifest.fileName}"`);
+    res.setHeader('Content-Length', String(manifest.sizeBytes));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const stream = fs.createReadStream(filePath);
+    let counted = false;
+
+    stream.on('open', () => {
+      if (!counted) {
+        counted = true;
+        void apkReleaseStore.incrementDownloadCount();
+      }
+    });
+
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Unable to read APK release file.' });
+      } else {
+        res.destroy();
+      }
+    });
+
+    req.on('close', () => {
+      if (!stream.destroyed) {
+        stream.destroy();
+      }
+    });
+
+    stream.pipe(res);
+  });
+
+  // Admin-only APK upload / replace (verified Firebase Auth token + admin email required)
+  router.post(
+    '/v1/app-release',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        req.resume();
+        res.status(403).json({ error: 'Only the workspace administrator can upload APK releases.' });
+        return;
+      }
+
+      const rawFileName = decodeHeaderValue(req.headers['x-apk-filename']);
+      const rawVersion = decodeHeaderValue(req.headers['x-apk-version']);
+      const rawNotes = decodeHeaderValue(req.headers['x-apk-notes']);
+      const contentLengthHeader = req.headers['content-length'];
+      const contentLength =
+        typeof contentLengthHeader === 'string' && contentLengthHeader.trim() !== ''
+          ? Number(contentLengthHeader)
+          : undefined;
+
+      try {
+        const manifest = await apkReleaseStore.saveUploadedStream(req, {
+          rawFileName,
+          rawVersion,
+          rawNotes,
+          contentLength,
+        });
+        res.status(201).json({
+          available: true,
+          release: manifest,
+        });
+      } catch (err) {
+        if (err instanceof ApkUploadError) {
+          res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
+          return;
+        }
+        res.status(500).json({ error: 'Failed to store uploaded APK release.' });
+      }
+    }
+  );
+
+  // Admin-only APK deletion (verified Firebase Auth token + admin email required)
+  router.delete(
+    '/v1/app-release',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        res.status(403).json({ error: 'Only the workspace administrator can delete APK releases.' });
+        return;
+      }
+
+      const deleted = await apkReleaseStore.deleteRelease();
+      res.status(200).json({
+        deleted,
+        available: false,
+        release: null,
       });
     }
   );

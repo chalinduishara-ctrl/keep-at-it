@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   AlertCircle,
-  ArrowLeft,
   BookOpen,
   Calculator as CalcIcon,
   Calendar,
@@ -16,6 +15,7 @@ import {
   Search,
   Settings,
   Shield,
+  Smartphone,
   Sun,
   User as UserIcon,
   Users,
@@ -39,6 +39,7 @@ import {
 import {
   addCommentInDb,
   addGalleryItemInDb,
+  clearCompletedTasksInDb,
   createGroupInDb,
   createPostInDb,
   createResourceInDb,
@@ -76,9 +77,11 @@ import {
   toggleTaskInDb,
   updateProfileInDb,
   updateSettingsInDb,
+  updateTaskInDb,
+  updateUserLocationInDb,
   type LiveWorkspaceData,
 } from './lib/eduxFirestore';
-import { isAdminEmail } from './lib/validation';
+import { BLUEPRINT_LIMITS, isAdminEmail, sanitizeBoundedText, sanitizePhotoUrl } from './lib/validation';
 import type {
   AppSettings,
   ChatMessage,
@@ -99,6 +102,7 @@ import type {
 } from './types/edux';
 import { applyThemeClass, normalizeThemeMode, toggleThemeMode } from './utils/theme';
 import { LiveAnimatedBook } from './components/LiveAnimatedBook';
+import { BookAssemblyAnimation } from './components/BookAssemblyAnimation';
 import { LoginView } from './components/LoginView';
 import { WorkspaceHome } from './components/WorkspaceHome';
 import { AcademicLibrary } from './components/AcademicLibrary';
@@ -111,6 +115,7 @@ import { MessagesHub } from './components/MessagesHub';
 import { ProfileView } from './components/ProfileView';
 import { SettingsView } from './components/SettingsView';
 import { AdminOverview } from './components/AdminOverview';
+import { DownloadAppView } from './components/DownloadAppView';
 import { QuickToolsDrawer, type DrawerToolGroup } from './components/QuickToolsDrawer';
 import { StudentOnboardingModal } from './components/StudentOnboardingModal';
 
@@ -123,6 +128,38 @@ function loadSavedTheme(): ThemeMode {
   } catch {
     return 'light';
   }
+}
+
+function buildAuthFallbackWorkspace(user: User, themeMode: ThemeMode): LiveWorkspaceData {
+  const displayName = sanitizeBoundedText(
+    user.displayName || user.email?.split('@')[0] || 'Do at it Scholar',
+    BLUEPRINT_LIMITS.maxDisplayNameLength
+  );
+  return {
+    profile: {
+      uid: user.uid,
+      displayName: displayName || 'Do at it Scholar',
+      email: sanitizeBoundedText(user.email || '', BLUEPRINT_LIMITS.maxEmailLength),
+      photoURL: sanitizePhotoUrl(user.photoURL),
+      studyLevel: 'al',
+      selectedSubjects: [],
+      onboardingCompleted: false,
+      stream: INITIAL_WORKSPACE_STATE.profile.stream,
+      bio: INITIAL_WORKSPACE_STATE.profile.bio,
+      totalStudyMinutes: 0,
+      sessionsCompleted: 0,
+      streakDays: 1,
+      followers: [],
+      following: [],
+      gallery: [],
+    },
+    timetable: {},
+    bookmarks: [],
+    settings: {
+      ...INITIAL_WORKSPACE_STATE.settings,
+      themeMode,
+    },
+  };
 }
 
 interface SidebarItem {
@@ -154,6 +191,7 @@ const BASE_SIDEBAR_GROUPS: Array<{ title: string; items: SidebarItem[] }> = [
     items: [
       { id: 'community', label: 'Community', description: 'Posts, stories & peers', icon: Users },
       { id: 'messages', label: 'Messages', description: 'Direct chats & study groups', icon: MessageSquare },
+      { id: 'download', label: 'Download App', description: 'Android APK & updates', icon: Smartphone },
       { id: 'profile', label: 'Profile & Ranks', description: 'Leaderboard & account', icon: UserIcon },
       { id: 'settings', label: 'Settings', description: 'Themes & preferences', icon: Settings },
     ],
@@ -165,6 +203,7 @@ const SECONDARY_TABS = new Set<NavTab>([
   'timer',
   'calculator',
   'community',
+  'download',
   'profile',
   'settings',
   'admin',
@@ -181,6 +220,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [workspaceSynced, setWorkspaceSynced] = useState(false);
   const [preAuthTheme, setPreAuthTheme] = useState<ThemeMode>(() => loadSavedTheme());
 
   const [userWorkspace, setUserWorkspace] = useState<LiveWorkspaceData>({
@@ -211,6 +251,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('edux');
   const [studiesInitialLevel, setStudiesInitialLevel] = useState<StudyLevel>('al');
   const [studiesInitialSubjectId, setStudiesInitialSubjectId] = useState<string | null>(null);
+  const [pendingChatId, setPendingChatId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -273,13 +314,20 @@ export default function App() {
   }, [effectiveThemeMode]);
 
   const showCleanError = useCallback((err: unknown, fallback: string) => {
+    const formatMsg = (raw?: string): string => {
+      if (!raw) return fallback;
+      if (raw.toLowerCase().includes('missing or insufficient permissions')) {
+        return 'Missing or insufficient permissions. Publish firestore.rules to your Firebase project (keep-atit) and use a verified Google account.';
+      }
+      return raw;
+    };
     if (err instanceof Error) {
       try {
         const parsed = JSON.parse(err.message) as { error?: string };
-        setActionError(parsed.error || fallback);
+        setActionError(formatMsg(parsed.error));
         return;
       } catch {
-        setActionError(err.message || fallback);
+        setActionError(formatMsg(err.message));
         return;
       }
     }
@@ -303,8 +351,14 @@ export default function App() {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setAuthUser(user);
       setAuthReady(true);
-      if (!user) {
+      if (user) {
+        setUserWorkspace((prev) =>
+          buildAuthFallbackWorkspace(user, prev.settings.themeMode || loadSavedTheme())
+        );
+      } else {
         setWorkspaceReady(false);
+        setWorkspaceSynced(false);
+        setActionError(null);
         setTasks([]);
         setLiveResources([]);
         setPosts([]);
@@ -341,6 +395,7 @@ export default function App() {
         unsubs.push(
           subscribeUserWorkspace(uid, (data) => {
             setUserWorkspace(data);
+            setWorkspaceSynced(true);
             setWorkspaceReady(true);
           }),
           subscribePublicProfiles(uid, setPeers),
@@ -353,6 +408,7 @@ export default function App() {
         );
       } catch (err) {
         if (!cancelled) {
+          setWorkspaceSynced(false);
           showCleanError(err, 'Unable to initialize your cloud workspace.');
           setWorkspaceReady(true);
         }
@@ -414,10 +470,14 @@ export default function App() {
 
   const enrichedChats = useMemo(() => {
     const peerById = new Map(peers.map((p) => [p.uid, p]));
-    return chats.map((chat) => ({
-      ...chat,
-      isOnline: peerById.get(chat.peerId)?.isOnline ?? false,
-    }));
+    return chats.map((chat) => {
+      const peer = peerById.get(chat.peerId);
+      return {
+        ...chat,
+        isOnline: peer?.isOnline ?? false,
+        peerLocationLabel: peer?.locationLabel,
+      };
+    });
   }, [chats, peers]);
 
   const isAdmin = isAdminEmail(userWorkspace.profile.email || authUser?.email);
@@ -440,8 +500,6 @@ export default function App() {
       },
     ];
   }, [isAdmin]);
-
-  const allSidebarItems = useMemo(() => sidebarGroups.flatMap((g) => g.items), [sidebarGroups]);
 
   const handleToggleTheme = () => {
     const nextTheme = toggleThemeMode(effectiveThemeMode);
@@ -490,8 +548,19 @@ export default function App() {
     void runDbAction(() => toggleTaskInDb(id, !target.completed));
   };
 
+  const handleUpdateTask = (
+    id: string,
+    patch: Partial<Pick<StudyTask, 'text' | 'subject' | 'priority'>>
+  ) => {
+    void runDbAction(() => updateTaskInDb(id, patch));
+  };
+
   const handleDeleteTask = (id: string) => {
     void runDbAction(() => deleteTaskInDb(id));
+  };
+
+  const handleClearCompletedTasks = (completedIds: string[]) => {
+    void runDbAction(() => clearCompletedTasksInDb(completedIds));
   };
 
   // Timetable handlers
@@ -609,6 +678,15 @@ export default function App() {
     return ensureDirectChatInDb(userWorkspace.profile, peer);
   };
 
+  const handleOpenMessageFromCommunity = (peer: PeerScholar) => {
+    void runDbAction(async () => {
+      const chatId = await ensureDirectChatInDb(userWorkspace.profile, peer);
+      setPendingChatId(chatId);
+      setActiveChatId(chatId);
+      setActiveTab('messages');
+    });
+  };
+
   const handleSendDirectMessage = (chatId: string, text: string) => {
     if (!authUser) return;
     void runDbAction(() =>
@@ -645,6 +723,13 @@ export default function App() {
   const handleUpdateProfile = (patch: Partial<UserProfile>) => {
     if (!authUser) return;
     void runDbAction(() => updateProfileInDb(authUser.uid, patch));
+  };
+
+  const handleUpdateLocation = (
+    location: { approxLat?: number; approxLng?: number; locationLabel?: string } | null
+  ) => {
+    if (!authUser) return;
+    void runDbAction(() => updateUserLocationInDb(authUser.uid, location));
   };
 
   const handleAddGalleryItem = (title: string, caption: string) => {
@@ -693,6 +778,13 @@ export default function App() {
     selectedSubjects: string[];
   }) => {
     if (!authUser) return;
+    await updateProfileInDb(authUser.uid, {
+      age: payload.age,
+      studyLevel: payload.studyLevel,
+      stream: payload.stream,
+      selectedSubjects: payload.selectedSubjects,
+      onboardingCompleted: true,
+    });
     setStudiesInitialLevel(payload.studyLevel);
     setUserWorkspace((prev) => ({
       ...prev,
@@ -705,22 +797,37 @@ export default function App() {
         onboardingCompleted: true,
       },
     }));
-    await updateProfileInDb(authUser.uid, {
-      age: payload.age,
-      studyLevel: payload.studyLevel,
-      stream: payload.stream,
-      selectedSubjects: payload.selectedSubjects,
-      onboardingCompleted: true,
-    });
   };
 
   if (!authReady) {
+    const isDark = effectiveThemeMode === 'dark';
     return (
-      <div className="min-h-screen relative flex items-center justify-center p-6 text-slate-900 dark:text-slate-100">
-        <LiveAnimatedBook accent="sky" themeMode={effectiveThemeMode} />
-        <div className="relative z-10 glass-surface-strong rounded-3xl px-8 py-7 flex flex-col items-center gap-3 text-center">
-          <div className="w-8 h-8 rounded-full border-2 border-sky-600 dark:border-sky-400 border-t-transparent animate-spin" />
-          <p className="text-sm font-bold text-slate-900 dark:text-white">Preparing EduX Workspace...</p>
+      <div
+        className="h-full w-full overflow-y-auto relative flex items-center justify-center p-4 sm:p-6 text-slate-900 dark:text-slate-100"
+        style={{
+          background: isDark
+            ? 'linear-gradient(155deg, #040914 0%, #071225 52%, #0b1b35 100%)'
+            : 'linear-gradient(155deg, #ffffff 0%, #f1f7ff 52%, #e6f1ff 100%)',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none"
+          style={{
+            opacity: isDark ? 0.22 : 0.42,
+            backgroundImage: isDark
+              ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
+              : 'radial-gradient(#93c5fd 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+          }}
+        />
+        <div className="relative z-10 glass-surface-strong rounded-3xl p-6 sm:p-10 shadow-2xl max-w-lg w-full">
+          <BookAssemblyAnimation
+            variant="loader"
+            themeMode={effectiveThemeMode}
+            title="Preparing Do at it Workspace..."
+            subtitle="Assembling syllabus pages, timetable, and study notes"
+          />
         </div>
       </div>
     );
@@ -739,15 +846,34 @@ export default function App() {
   }
 
   if (!workspaceReady) {
+    const isDark = effectiveThemeMode === 'dark';
     return (
-      <div className="min-h-screen relative flex items-center justify-center p-6 text-slate-900 dark:text-slate-100">
-        <LiveAnimatedBook accent={userWorkspace.settings.accentColor} themeMode={effectiveThemeMode} />
-        <div className="relative z-10 glass-surface-strong rounded-3xl px-8 py-7 flex flex-col items-center gap-3 text-center">
-          <div className="w-8 h-8 rounded-full border-2 border-sky-600 dark:border-sky-400 border-t-transparent animate-spin" />
-          <p className="text-sm font-bold text-slate-900 dark:text-white">Syncing Cloud Study Workspace...</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Loading notes, tasks, and scholar groups
-          </p>
+      <div
+        className="h-full w-full overflow-y-auto relative flex items-center justify-center p-4 sm:p-6 text-slate-900 dark:text-slate-100"
+        style={{
+          background: isDark
+            ? 'linear-gradient(155deg, #040914 0%, #071225 52%, #0b1b35 100%)'
+            : 'linear-gradient(155deg, #ffffff 0%, #f1f7ff 52%, #e6f1ff 100%)',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none"
+          style={{
+            opacity: isDark ? 0.22 : 0.42,
+            backgroundImage: isDark
+              ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
+              : 'radial-gradient(#93c5fd 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+          }}
+        />
+        <div className="relative z-10 glass-surface-strong rounded-3xl p-6 sm:p-10 shadow-2xl max-w-lg w-full">
+          <BookAssemblyAnimation
+            variant="loader"
+            themeMode={effectiveThemeMode}
+            title="Syncing Cloud Study Workspace..."
+            subtitle="Binding your notes, tasks, and scholar squads"
+          />
         </div>
       </div>
     );
@@ -788,92 +914,89 @@ export default function App() {
         themeMode={effectiveThemeMode}
       />
 
-      {/* Top Bar (Strict 3-Zone Contract) - Permanently docked at top */}
-      <header className="shrink-0 z-30 glass-surface border-x-0 border-t-0 transform-gpu">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
-          {/* Zone 1: Single-element brand wordmark + compact mobile section indicator */}
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => handleNavigate('edux')}
-              className="min-h-[44px] text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer flex items-center"
-            >
-              Edu<span className="text-sky-600 dark:text-sky-400">X</span>
-            </button>
-            {activeTab !== 'edux' && (
-              <span className="md:hidden text-xs font-semibold text-slate-500 dark:text-slate-400 truncate border-l border-sky-200/80 dark:border-white/15 pl-2">
-                {allSidebarItems.find((i) => i.id === activeTab)?.label}
-              </span>
-            )}
-          </div>
+      {/* Top Bar (Strict 3-Zone Contract) - Shown only on Home so feature workspaces keep full height */}
+      {activeTab === 'edux' && (
+        <header className="shrink-0 z-30 glass-surface border-x-0 border-t-0 transform-gpu">
+          <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
+            {/* Zone 1: Single-element brand wordmark */}
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => handleNavigate('edux')}
+                className="min-h-[44px] text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer flex items-center"
+              >
+                Do <span className="text-sky-600 dark:text-sky-400">at it</span>
+              </button>
+            </div>
 
-          {/* Zone 2: 5 concise single-line nav links */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium">
-            {([
-              { id: 'edux', label: 'Workspace' },
-              { id: 'studies', label: 'Studies' },
-              { id: 'community', label: 'Community' },
-              { id: 'messages', label: 'Messages' },
-              { id: 'profile', label: 'Profile' },
-            ] as Array<{ id: NavTab; label: string }>).map((link) => {
-              const active = activeTab === link.id;
-              return (
-                <button
-                  key={link.id}
-                  type="button"
-                  onClick={() => handleNavigate(link.id)}
-                  className={`py-1 whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
-                    active
-                      ? 'text-sky-700 dark:text-sky-300 border-sky-600 dark:border-sky-400 font-semibold'
-                      : 'text-slate-600 dark:text-slate-300 border-transparent hover:text-sky-700 dark:hover:text-sky-300'
-                  }`}
-                >
-                  {link.label}
-                </button>
-              );
-            })}
-          </nav>
+            {/* Zone 2: 5 concise single-line nav links */}
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium">
+              {([
+                { id: 'edux', label: 'Workspace' },
+                { id: 'studies', label: 'Studies' },
+                { id: 'community', label: 'Community' },
+                { id: 'messages', label: 'Messages' },
+                { id: 'profile', label: 'Profile' },
+              ] as Array<{ id: NavTab; label: string }>).map((link) => {
+                const active = activeTab === link.id;
+                return (
+                  <button
+                    key={link.id}
+                    type="button"
+                    onClick={() => handleNavigate(link.id)}
+                    className={`py-1 whitespace-nowrap shrink-0 border-b-2 cursor-pointer ${
+                      active
+                        ? 'text-sky-700 dark:text-sky-300 border-sky-600 dark:border-sky-400 font-semibold'
+                        : 'text-slate-600 dark:text-slate-300 border-transparent hover:text-sky-700 dark:hover:text-sky-300'
+                    }`}
+                  >
+                    {link.label}
+                  </button>
+                );
+              })}
+            </nav>
 
-          {/* Zone 3: Quick Find + theme switcher + sign out + primary CTA */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Find tools, subjects, and notes"
-              title="Find tools & notes (Ctrl+K)"
-              className="min-h-[40px] px-3 rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Search className="w-4 h-4 shrink-0" />
-              <span>Find</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              title={isDark ? 'Switch to Light Glass' : 'Switch to Dark Glass'}
-              className="min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer"
-            >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              aria-label="Sign out"
-              title="Sign out"
-              className="hidden sm:inline-flex min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 items-center justify-center transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('timer')}
-              className="hidden sm:inline-flex min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap shrink-0 items-center shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 transition-colors cursor-pointer"
-            >
-              Focus Timer
-            </button>
+            {/* Zone 3: Quick Find + theme switcher + sign out + primary CTA */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Find tools, subjects, and notes"
+                title="Find tools & notes (Ctrl+K)"
+                className="min-h-[40px] px-3 rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Search className="w-4 h-4 shrink-0" />
+                <span>Find</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={isDark ? 'Switch to Light Glass' : 'Switch to Dark Glass'}
+                className="min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                aria-label="Sign out"
+                title="Sign out"
+                className="hidden sm:inline-flex min-w-[40px] min-h-[40px] rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 items-center justify-center transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('timer')}
+                className="hidden sm:inline-flex min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap shrink-0 items-center shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 transition-colors cursor-pointer"
+              >
+                Focus Timer
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* Main Workspace Body - Pinned Sidebar + Smooth Mouse-Wheel Scrolling Data Pane */}
       <div className="flex-1 min-h-0 w-full overflow-hidden relative z-10 flex flex-col">
@@ -948,7 +1071,11 @@ export default function App() {
           <main
             ref={mainContentRef}
             tabIndex={0}
-            className="flex-1 w-full min-w-0 h-full overflow-y-auto overscroll-contain custom-scrollbar py-3.5 sm:py-5 pb-24 lg:pb-8 space-y-4 focus:outline-none"
+            className={`flex-1 w-full min-w-0 h-full focus:outline-none ${
+              activeTab === 'messages'
+                ? 'overflow-hidden flex flex-col py-2.5 sm:py-4 pb-20 md:pb-5'
+                : 'overflow-y-auto overscroll-contain custom-scrollbar py-3.5 sm:py-5 pb-24 lg:pb-8 space-y-4'
+            }`}
           >
           {actionError && (
             <div
@@ -967,22 +1094,6 @@ export default function App() {
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            </div>
-          )}
-
-          {activeTab !== 'edux' && (
-            <div className="flex items-center justify-between gap-4 px-1">
-              <button
-                type="button"
-                onClick={() => handleNavigate('edux')}
-                className="min-h-[44px] px-2 -ml-2 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:text-sky-900 dark:hover:text-sky-200 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back to Workspace
-              </button>
-              <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Workspace / {allSidebarItems.find((i) => i.id === activeTab)?.label ?? 'Section'}
-              </span>
             </div>
           )}
 
@@ -1008,6 +1119,7 @@ export default function App() {
               key={`${studiesInitialLevel}-${studiesInitialSubjectId ?? 'all'}`}
               initialLevel={studiesInitialLevel}
               initialSubjectId={studiesInitialSubjectId}
+              studentAge={userWorkspace.profile.age}
               selectedSubjectIds={userWorkspace.profile.selectedSubjects}
               resources={mergedResources}
               bookmarks={userWorkspace.bookmarks}
@@ -1025,7 +1137,9 @@ export default function App() {
               tasks={tasks}
               onAddTask={handleAddTask}
               onToggleTask={handleToggleTask}
+              onUpdateTask={handleUpdateTask}
               onDeleteTask={handleDeleteTask}
+              onClearCompletedTasks={handleClearCompletedTasks}
             />
           )}
 
@@ -1065,6 +1179,7 @@ export default function App() {
               onCreateStory={handleCreateStory}
               onMarkStoryViewed={handleMarkStoryViewed}
               onToggleFollow={handleToggleFollow}
+              onMessagePeer={handleOpenMessageFromCommunity}
             />
           )}
 
@@ -1085,6 +1200,9 @@ export default function App() {
               onJoinGroupByCode={handleJoinGroupByCode}
               onUpdateGroupName={handleUpdateGroupName}
               onToggleGroupAdmin={handleToggleGroupAdmin}
+              onUpdateLocation={handleUpdateLocation}
+              onToggleFollow={handleToggleFollow}
+              initialSelectedChatId={pendingChatId}
             />
           )}
 
@@ -1108,6 +1226,10 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'download' && (
+            <DownloadAppView isAdmin={isAdmin} />
+          )}
+
           {activeTab === 'admin' && isAdmin && (
             <AdminOverview
               peers={peers}
@@ -1116,6 +1238,7 @@ export default function App() {
               groups={groups}
               onDeleteResource={handleDeleteResource}
               onDeletePost={handleDeletePost}
+              onOpenAppRelease={() => handleNavigate('download')}
             />
           )}
         </main>
@@ -1181,7 +1304,7 @@ export default function App() {
       />
 
       {/* First-Time Student Onboarding Modal (Age, O/L vs A/L, Stream & Subjects) */}
-      {!userWorkspace.profile.onboardingCompleted && (
+      {workspaceSynced && !userWorkspace.profile.onboardingCompleted && (
         <StudentOnboardingModal
           profile={userWorkspace.profile}
           onComplete={handleCompleteOnboarding}

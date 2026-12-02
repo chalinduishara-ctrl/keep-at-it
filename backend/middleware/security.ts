@@ -65,8 +65,11 @@ export function enforceStrictApiOrigin(
   }
 
   res.setHeader('Access-Control-Allow-Origin', parsedOrigin.origin);
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Authorization, Content-Type, X-Apk-Filename, X-Apk-Version, X-Apk-Notes'
+  );
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     res.status(204).end();

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -15,13 +15,28 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { BLUEPRINT_LIMITS, sanitizeBoundedText, sanitizeSafeHttpUrl } from '../lib/validation';
+import { BLUEPRINT_LIMITS, sanitizeBoundedText, sanitizeGrade, sanitizeSafeHttpUrl, sanitizeTerm } from '../lib/validation';
 import { AL_SUBJECTS, OL_SUBJECTS, type SubjectDefinition } from '../data/seedData';
-import type { ResourceCategory, StudyBookmark, StudyLevel, StudyResource } from '../types/edux';
+import {
+  ALL_SCHOOL_GRADES,
+  TERM_NUMBERS,
+  filterResourcesByTermSlot,
+  filterSubjectPapersByMode,
+  formatTermLabel,
+  getAdditionalTermTestGrades,
+  getDefaultTermTestGrades,
+  inferGradeForLevel,
+  inferSchoolGradeFromAge,
+  shouldShowExamModeSelector,
+  type PaperMode,
+  type TermSlotSelection,
+} from '../utils/termTests';
+import type { ResourceCategory, StudyBookmark, StudyLevel, StudyResource, TermNumber } from '../types/edux';
 
 interface AcademicLibraryProps {
   initialLevel?: StudyLevel;
   initialSubjectId?: string | null;
+  studentAge?: number;
   selectedSubjectIds?: string[];
   resources: StudyResource[];
   bookmarks?: StudyBookmark[];
@@ -36,6 +51,7 @@ interface AcademicLibraryProps {
 export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   initialLevel = 'al',
   initialSubjectId = null,
+  studentAge,
   selectedSubjectIds = [],
   resources,
   bookmarks = [],
@@ -46,7 +62,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   onAddBookmark,
   onDeleteBookmark,
 }) => {
-  const level: StudyLevel = initialLevel;
+  const [level, setLevel] = useState<StudyLevel>(initialLevel);
   const [category, setCategory] = useState<ResourceCategory>('notes');
   const [showLinksPanel, setShowLinksPanel] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState<SubjectDefinition | null>(() => {
@@ -60,12 +76,17 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showAllSubjects, setShowAllSubjects] = useState(false);
+  const [showMoreGrades, setShowMoreGrades] = useState(false);
+  const [paperMode, setPaperMode] = useState<PaperMode>('term');
+  const [selectedTermSlot, setSelectedTermSlot] = useState<TermSlotSelection | null>(null);
 
   // Upload form states
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadSummary, setUploadSummary] = useState('');
   const [uploadContent, setUploadContent] = useState('');
   const [uploadFileType, setUploadFileType] = useState<StudyResource['fileType']>('PDF Note');
+  const [uploadGrade, setUploadGrade] = useState<number>(() => inferGradeForLevel(studentAge, initialLevel));
+  const [uploadTerm, setUploadTerm] = useState<TermNumber>(1);
   const [uploadFileName, setUploadFileName] = useState('');
   const [uploadError, setUploadError] = useState('');
 
@@ -75,6 +96,33 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   const [linkSubject, setLinkSubject] = useState('General');
   const [linkPlatform, setLinkPlatform] = useState<StudyBookmark['platform']>('YouTube');
   const [linkError, setLinkError] = useState('');
+
+  useEffect(() => {
+    setLevel(initialLevel);
+  }, [initialLevel]);
+
+  useEffect(() => {
+    if (!viewingResource && !showUploadModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showUploadModal) setShowUploadModal(false);
+        else if (viewingResource) setViewingResource(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewingResource, showUploadModal]);
+
+  const handleSwitchLevel = (nextLevel: StudyLevel) => {
+    if (nextLevel === level) return;
+    setLevel(nextLevel);
+    setShowLinksPanel(false);
+    setSelectedSubject(null);
+    setSelectedTermSlot(null);
+    setPaperMode('term');
+    setShowMoreGrades(false);
+    setUploadGrade(inferGradeForLevel(studentAge, nextLevel));
+  };
 
   const selectedSet = useMemo(() => new Set(selectedSubjectIds), [selectedSubjectIds]);
 
@@ -102,22 +150,52 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
 
+  const defaultTermGrades = useMemo(
+    () => getDefaultTermTestGrades(studentAge, level),
+    [studentAge, level]
+  );
+  const additionalTermGrades = useMemo(
+    () => getAdditionalTermTestGrades(defaultTermGrades),
+    [defaultTermGrades]
+  );
+  const visibleTermGrades = useMemo(
+    () => (showMoreGrades ? [...defaultTermGrades, ...additionalTermGrades] : defaultTermGrades),
+    [showMoreGrades, defaultTermGrades, additionalTermGrades]
+  );
+  const ageDerivedSchoolGrade = useMemo(
+    () => (typeof studentAge === 'number' && Number.isFinite(studentAge) ? inferSchoolGradeFromAge(studentAge) : null),
+    [studentAge]
+  );
+
+  const showTopExamSelector = useMemo(
+    () => shouldShowExamModeSelector(studentAge, level),
+    [studentAge, level]
+  );
+
   const filteredResources = useMemo(() => {
+    if (category === 'papers' && selectedSubject && !trimmedQuery) {
+      return filterSubjectPapersByMode(resources, level, selectedSubject.id, paperMode, selectedTermSlot);
+    }
+
     return resources.filter((item) => {
       if (item.level !== level) return false;
       if (item.category !== category) return false;
       if (selectedSubject && item.subjectId !== selectedSubject.id) return false;
       if (trimmedQuery) {
+        const gradeTermLabel =
+          item.grade && item.term ? `grade ${item.grade} ${formatTermLabel(item.term)}`.toLowerCase() : '';
         return (
           item.title.toLowerCase().includes(trimmedQuery) ||
           item.subjectName.toLowerCase().includes(trimmedQuery) ||
           item.summary.toLowerCase().includes(trimmedQuery) ||
-          item.uploadedBy.toLowerCase().includes(trimmedQuery)
+          item.uploadedBy.toLowerCase().includes(trimmedQuery) ||
+          item.fileType.toLowerCase().includes(trimmedQuery) ||
+          gradeTermLabel.includes(trimmedQuery)
         );
       }
       return true;
     });
-  }, [resources, level, category, selectedSubject, trimmedQuery]);
+  }, [resources, level, category, selectedSubject, paperMode, selectedTermSlot, trimmedQuery]);
 
   const filteredBookmarks = useMemo(() => {
     if (!trimmedQuery) return bookmarks;
@@ -129,9 +207,18 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
     );
   }, [bookmarks, trimmedQuery]);
 
-  const openUploadModal = () => {
+  const openUploadModal = (presetSlot?: TermSlotSelection) => {
     setUploadError('');
-    setUploadFileType(category === 'papers' ? 'Past Paper' : 'PDF Note');
+    const targetSlot = presetSlot ?? selectedTermSlot;
+    if (category === 'papers' && (targetSlot || paperMode === 'term')) {
+      setUploadFileType('Term Test');
+      setUploadGrade(targetSlot?.grade ?? inferGradeForLevel(studentAge, level));
+      setUploadTerm(targetSlot?.term ?? 1);
+    } else {
+      setUploadFileType(category === 'papers' ? 'Past Paper' : 'PDF Note');
+      setUploadGrade(inferGradeForLevel(studentAge, level));
+      setUploadTerm(1);
+    }
     setShowUploadModal(true);
   };
 
@@ -179,6 +266,10 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
       BLUEPRINT_LIMITS.maxResourceSummaryLength
     );
 
+    const isTermTest = category === 'papers' && uploadFileType === 'Term Test';
+    const cleanGrade = isTermTest ? sanitizeGrade(uploadGrade) : undefined;
+    const cleanTerm = isTermTest ? sanitizeTerm(uploadTerm) : undefined;
+
     const newResource: StudyResource = {
       id: `res_${Date.now()}`,
       level,
@@ -195,6 +286,8 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
       fileName: uploadFileName
         ? sanitizeBoundedText(uploadFileName, BLUEPRINT_LIMITS.maxFileNameLength)
         : undefined,
+      ...(cleanGrade !== undefined ? { grade: cleanGrade } : {}),
+      ...(cleanTerm !== undefined ? { term: cleanTerm } : {}),
     };
 
     onAddResource(newResource);
@@ -240,8 +333,13 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
     }
   };
 
-  // Show materials list ONLY when viewing a specific subject or searching across library (no "Recent Notes" clutter)
-  const shouldShowResourcesList = !showLinksPanel && (selectedSubject !== null || trimmedQuery.length > 0);
+  // Show materials list ONLY when inside Notes, Exam mode, a selected Term, or active search query
+  const insideSelectedTerm =
+    selectedSubject !== null && category === 'papers' && paperMode === 'term' && selectedTermSlot !== null;
+  const shouldShowResourcesList =
+    !showLinksPanel &&
+    (trimmedQuery.length > 0 ||
+      (selectedSubject !== null && (category === 'notes' || paperMode === 'exam' || selectedTermSlot !== null)));
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -249,13 +347,46 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
       {!selectedSubject || showLinksPanel ? (
         <div className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-sky-700 dark:text-sky-300">
-                {level === 'ol' ? 'G.C.E. Ordinary Level' : 'G.C.E. Advanced Level'}
-              </p>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-0.5 truncate">
-                {showLinksPanel ? 'Saved Study Links' : 'Studies Library'}
-              </h1>
+            <div className="flex items-center justify-between sm:justify-start gap-3 min-w-0">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-sky-700 dark:text-sky-300">
+                  {level === 'ol' ? 'G.C.E. Ordinary Level' : 'G.C.E. Advanced Level'}
+                </p>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-0.5 truncate">
+                  {showLinksPanel ? 'Saved Study Links' : 'Studies Library'}
+                </h1>
+              </div>
+
+              {!showLinksPanel && (
+                <div
+                  className="inline-flex p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10 shrink-0"
+                  role="group"
+                  aria-label="Exam level switch"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchLevel('ol')}
+                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      level === 'ol'
+                        ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
+                    }`}
+                  >
+                    O/L
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchLevel('al')}
+                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      level === 'al'
+                        ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
+                    }`}
+                  >
+                    A/L
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Single-Row Navigation Switch: Notes | Papers | Saved Links */}
@@ -268,6 +399,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 type="button"
                 onClick={() => {
                   setShowLinksPanel(false);
+                  setSelectedTermSlot(null);
                   setCategory('notes');
                 }}
                 className={`min-h-[42px] px-1.5 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer ${
@@ -283,6 +415,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 type="button"
                 onClick={() => {
                   setShowLinksPanel(false);
+                  setSelectedTermSlot(null);
                   setCategory('papers');
                 }}
                 className={`min-h-[42px] px-1.5 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer ${
@@ -319,6 +452,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 onClick={() => {
                   setShowLinksPanel(false);
                   setSelectedSubject(null);
+                  setSelectedTermSlot(null);
                 }}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-2 shrink-0 cursor-pointer"
               >
@@ -335,43 +469,57 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 placeholder={
                   showLinksPanel
                     ? 'Search saved lecture links or portals...'
-                    : `Search ${category === 'notes' ? 'study notes' : 'past papers'} across subjects...`
+                    : `Search ${category === 'notes' ? 'study notes' : 'past & term test papers'} across subjects...`
                 }
                 aria-label="Search academic resources"
-                className="w-full min-h-[44px] bg-white/85 dark:bg-slate-950/60 border border-sky-200/80 dark:border-white/15 rounded-xl py-2.5 pl-10 pr-4 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 dark:focus:border-sky-400"
+                className="w-full min-h-[44px] bg-white/85 dark:bg-slate-950/60 border border-sky-200/80 dark:border-white/15 rounded-xl py-2.5 pl-10 pr-10 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 dark:focus:border-sky-400"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
         </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedSubject(null);
-                setSearchQuery('');
-              }}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white/90 dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              All Subjects
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-                {selectedSubject.name} · {category === 'notes' ? 'Notes' : 'Past Papers'}
-              </h1>
-            </div>
-          </div>
-
+      ) : insideSelectedTerm && selectedTermSlot ? (
+        <div className="flex items-center gap-2.5 min-w-0 px-1">
           <button
             type="button"
-            onClick={openUploadModal}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 cursor-pointer active:scale-[0.98] transition-all"
+            onClick={() => setSelectedTermSlot(null)}
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Upload {category === 'papers' ? 'Paper' : 'Note'}</span>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Term Tests
           </button>
+          <h1 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+            {selectedSubject.name} · Grade {selectedTermSlot.grade} · {formatTermLabel(selectedTermSlot.term)}
+          </h1>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2.5 min-w-0 px-1">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedSubject(null);
+              setSelectedTermSlot(null);
+              setPaperMode('term');
+              setShowMoreGrades(false);
+              setSearchQuery('');
+            }}
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            All Subjects
+          </button>
+          <h1 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+            {selectedSubject.name} · {category === 'notes' ? 'Notes' : 'Papers'}
+          </h1>
         </div>
       )}
 
@@ -456,15 +604,20 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <a
-                    href={bm.url}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    aria-label={`Open ${bm.title}`}
-                    className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
+                  {(() => {
+                    const safeHref = sanitizeSafeHttpUrl(bm.url);
+                    return safeHref ? (
+                      <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        aria-label={`Open ${bm.title}`}
+                        className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    ) : null;
+                  })()}
                   {onDeleteBookmark && (
                     <button
                       type="button"
@@ -530,7 +683,12 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                     <button
                       key={sub.id}
                       type="button"
-                      onClick={() => setSelectedSubject(sub)}
+                      onClick={() => {
+                        setSelectedSubject(sub);
+                        setSelectedTermSlot(null);
+                        setPaperMode('term');
+                        setShowMoreGrades(false);
+                      }}
                       className="glass-surface text-left rounded-2xl p-4 hover:border-sky-300 dark:hover:border-sky-400/50 transition-all active:scale-[0.98] cursor-pointer space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -554,18 +712,182 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
             </section>
           )}
 
+          {/* View 2B: Inside Subject Papers (hidden once drilled into a specific Term) */}
+          {selectedSubject && category === 'papers' && !insideSelectedTerm && (
+            <>
+              {(showTopExamSelector || paperMode === 'exam') && (
+                <div
+                  className="grid grid-cols-2 p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10"
+                  role="tablist"
+                  aria-label="Paper track selector"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={paperMode === 'term'}
+                    onClick={() => {
+                      setPaperMode('term');
+                      setSelectedTermSlot(null);
+                    }}
+                    className={`min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      paperMode === 'term'
+                        ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
+                    }`}
+                  >
+                    Term Test
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={paperMode === 'exam'}
+                    onClick={() => {
+                      setPaperMode('exam');
+                      setSelectedTermSlot(null);
+                    }}
+                    className={`min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      paperMode === 'exam'
+                        ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
+                    }`}
+                  >
+                    {level === 'al' ? 'A/L Exam' : 'O/L Paper'}
+                  </button>
+                </div>
+              )}
+
+              {paperMode === 'term' && (
+                <section
+                  aria-label="Term test papers"
+                  className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                        Term Test Papers
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {level === 'al'
+                          ? `Grade 12 & Grade 13 (1st, 2nd & 3rd Term)${
+                              ageDerivedSchoolGrade && (ageDerivedSchoolGrade === 12 || ageDerivedSchoolGrade === 13)
+                                ? ` · Age ${studentAge} (Grade ${ageDerivedSchoolGrade})`
+                                : ''
+                            }`
+                          : `Grade ${defaultTermGrades[0]} (1st, 2nd & 3rd Term)${
+                              typeof studentAge === 'number' ? ` · Based on Age ${studentAge}` : ''
+                            }`}
+                      </p>
+                    </div>
+
+                    {additionalTermGrades.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMoreGrades((prev) => !prev)}
+                        aria-expanded={showMoreGrades}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/90 dark:bg-slate-800/75 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-xs font-semibold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        {showMoreGrades ? (
+                          <>
+                            <span>Show Less</span>
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </>
+                        ) : (
+                          <>
+                            <span>More Grades</span>
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-4">
+                    {visibleTermGrades.map((grade) => {
+                      const isMyAgeGrade = ageDerivedSchoolGrade === grade;
+                      return (
+                        <div key={grade} className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 px-0.5">
+                            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                              Grade {grade}
+                              {isMyAgeGrade ? (
+                                <span className="ml-2 font-mono text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                                  · Your Grade
+                                </span>
+                              ) : null}
+                            </p>
+                            {level === 'ol' && grade === 11 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPaperMode('exam');
+                                  setSelectedTermSlot(null);
+                                }}
+                                className="text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                              >
+                                View O/L Papers →
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            {TERM_NUMBERS.map((term) => {
+                              const slotPapers = filterResourcesByTermSlot(
+                                resources,
+                                level,
+                                selectedSubject.id,
+                                grade,
+                                term
+                              );
+                              return (
+                                <button
+                                  key={`${grade}-${term}`}
+                                  type="button"
+                                  onClick={() => setSelectedTermSlot({ grade, term })}
+                                  className="min-h-[60px] p-3.5 rounded-2xl border bg-white/85 dark:bg-slate-900/60 border-sky-200/80 dark:border-white/10 text-slate-800 dark:text-slate-100 hover:border-sky-300 dark:hover:border-sky-400/50 hover:bg-sky-50/70 dark:hover:bg-slate-800/75 text-left transition-all active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-xs sm:text-sm font-bold truncate">
+                                      Grade {grade} · {formatTermLabel(term)}
+                                    </p>
+                                    <p className="text-[11px] font-mono tabular-nums mt-0.5 text-slate-500 dark:text-slate-400">
+                                      {slotPapers.length > 0
+                                        ? `${slotPapers.length} paper${slotPapers.length === 1 ? '' : 's'}`
+                                        : 'No papers yet'}
+                                    </p>
+                                  </div>
+                                  <FileText className="w-4 h-4 shrink-0 text-sky-600/80 dark:text-sky-400" />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
           {/* View 3: Resources List (only inside a selected subject OR active search query — never Recent Notes clutter) */}
           {shouldShowResourcesList && (
             <section aria-label="Academic resources">
               <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3 px-1">
                 <h2 className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
                   {selectedSubject
-                    ? `${selectedSubject.name} · ${category === 'notes' ? 'Shared Notes' : 'Shared Past Papers'} (${filteredResources.length})`
-                    : `Matching ${category === 'notes' ? 'Notes' : 'Past Papers'} (${filteredResources.length})`}
+                    ? category === 'papers'
+                      ? paperMode === 'exam'
+                        ? `${selectedSubject.name} · ${level === 'al' ? 'G.C.E. A/L Exam Papers' : 'G.C.E. O/L Exam Papers'} (${filteredResources.length})`
+                        : selectedTermSlot
+                          ? `${selectedSubject.name} · Grade ${selectedTermSlot.grade} ${formatTermLabel(selectedTermSlot.term)} (${filteredResources.length})`
+                          : `${selectedSubject.name} · Term Test Papers (${filteredResources.length})`
+                      : `${selectedSubject.name} · Shared Notes (${filteredResources.length})`
+                    : `Matching ${category === 'notes' ? 'Notes' : 'Papers'} (${filteredResources.length})`}
                 </h2>
               </div>
 
               {filteredResources.length > 0 ? (
+                <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                   {filteredResources.map((item) => {
                     const isOwner = item.ownerId === currentUserId;
@@ -578,6 +900,9 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                           <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1.5">
                             <span className="truncate">
                               {item.subjectName} · {item.fileType}
+                              {item.grade && item.term
+                                ? ` · Gr. ${item.grade} (${formatTermLabel(item.term)})`
+                                : ''}
                             </span>
                             <span className="font-mono tabular-nums shrink-0">
                               {new Date(item.createdAt).toLocaleDateString()}
@@ -641,21 +966,58 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                     );
                   })}
                 </div>
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => openUploadModal(selectedTermSlot ?? undefined)}
+                    className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 cursor-pointer active:scale-[0.98] transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>
+                      {category === 'papers'
+                        ? paperMode === 'exam'
+                          ? `Add ${level === 'al' ? 'A/L Exam' : 'O/L'} Paper`
+                          : selectedTermSlot
+                            ? `Add Grade ${selectedTermSlot.grade} ${formatTermLabel(selectedTermSlot.term)} Paper`
+                            : 'Add Term Test Paper'
+                        : 'Add Study Note'}
+                    </span>
+                  </button>
+                </div>
+                </>
               ) : (
                 <div className="glass-surface rounded-2xl p-8 sm:p-10 text-center">
                   <p className="text-base font-semibold text-slate-800 dark:text-slate-100">
-                    No {category === 'notes' ? 'study notes' : 'past papers'} found here yet.
+                    {category === 'papers'
+                      ? paperMode === 'exam'
+                        ? `No ${level === 'al' ? 'A/L Exam' : 'O/L'} papers found here yet.`
+                        : selectedTermSlot
+                          ? `No Grade ${selectedTermSlot.grade} · ${formatTermLabel(selectedTermSlot.term)} papers uploaded yet.`
+                          : 'No term test papers found here yet.'
+                      : 'No study notes found here yet.'}
                   </p>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Add your own note, formula sheet, or past paper solution for {selectedSubject?.name ?? 'this subject'}.
+                    {category === 'papers'
+                      ? paperMode === 'exam'
+                        ? `Share a ${level === 'al' ? 'G.C.E. A/L exam paper or marking scheme' : 'G.C.E. O/L exam paper or marking scheme'} for ${selectedSubject?.name ?? 'this subject'}.`
+                        : selectedTermSlot
+                          ? `Upload a Grade ${selectedTermSlot.grade} ${formatTermLabel(selectedTermSlot.term)} paper for ${selectedSubject?.name ?? 'this subject'}.`
+                          : `Add a term test paper for ${selectedSubject?.name ?? 'this subject'}.`
+                      : `Add your own note or formula sheet for ${selectedSubject?.name ?? 'this subject'}.`}
                   </p>
                   <button
                     type="button"
-                    onClick={openUploadModal}
+                    onClick={() => openUploadModal(selectedTermSlot ?? undefined)}
                     className="mt-4 min-h-[44px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    Add First {category === 'papers' ? 'Paper' : 'Note'}
+                    {category === 'papers'
+                      ? paperMode === 'exam'
+                        ? `Add ${level === 'al' ? 'A/L Exam' : 'O/L'} Paper`
+                        : selectedTermSlot
+                          ? `Add Grade ${selectedTermSlot.grade} ${formatTermLabel(selectedTermSlot.term)} Paper`
+                          : 'Add Term Test Paper'
+                      : 'Add First Note'}
                   </button>
                 </div>
               )}
@@ -670,9 +1032,13 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="reader-modal-title"
+          onClick={() => setViewingResource(null)}
           className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
-          <div className="glass-surface-strong w-full sm:max-w-2xl max-h-[88vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-surface-strong w-full sm:max-w-2xl max-h-[88vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden"
+          >
             <div className="px-5 py-4 sm:px-6 border-b border-slate-200/80 dark:border-sky-500/20 flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -721,19 +1087,35 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="upload-modal-title"
+          onClick={() => setShowUploadModal(false)}
           className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <form
             onSubmit={handleCreateResource}
+            onClick={(e) => e.stopPropagation()}
             className="glass-surface-strong w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar"
           >
             <div className="flex items-center justify-between">
               <div>
                 <h3 id="upload-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  Upload {category === 'papers' ? 'Past Paper' : 'Study Note'}
+                  Upload{' '}
+                  {category === 'notes'
+                    ? 'Study Note'
+                    : paperMode === 'exam'
+                      ? level === 'al'
+                        ? 'A/L Exam Paper'
+                        : 'O/L Paper'
+                      : 'Term Test Paper'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {(selectedSubject ?? displayedSubjects[0] ?? subjects[0]).name} · {category === 'papers' ? 'Past Papers' : 'Notes'}
+                  {(selectedSubject ?? displayedSubjects[0] ?? subjects[0]).name} ·{' '}
+                  {category === 'notes'
+                    ? 'Notes'
+                    : paperMode === 'exam'
+                      ? level === 'al'
+                        ? 'A/L Exam'
+                        : 'O/L Paper'
+                      : 'Term Test'}
                 </p>
               </div>
               <button
@@ -779,6 +1161,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 >
                   <option value="PDF Note">PDF Note</option>
                   <option value="Past Paper">Past Paper</option>
+                  <option value="Term Test">Term Test</option>
                   <option value="Formula Sheet">Formula Sheet</option>
                   <option value="Uploaded File">Uploaded File</option>
                 </select>
@@ -795,6 +1178,46 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </label>
               </div>
             </div>
+
+            {category === 'papers' && uploadFileType === 'Term Test' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="res-grade" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Grade
+                  </label>
+                  <select
+                    id="res-grade"
+                    value={uploadGrade}
+                    onChange={(e) => setUploadGrade(Number(e.target.value))}
+                    className="w-full min-h-[44px] bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
+                  >
+                    {ALL_SCHOOL_GRADES.map((g) => (
+                      <option key={g} value={g}>
+                        Grade {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="res-term" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Term
+                  </label>
+                  <select
+                    id="res-term"
+                    value={uploadTerm}
+                    onChange={(e) => setUploadTerm(Number(e.target.value) as TermNumber)}
+                    className="w-full min-h-[44px] bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
+                  >
+                    {TERM_NUMBERS.map((t) => (
+                      <option key={t} value={t}>
+                        {formatTermLabel(t)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div>
               <label htmlFor="res-summary" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">

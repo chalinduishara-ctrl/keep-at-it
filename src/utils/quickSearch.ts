@@ -21,6 +21,7 @@ const TOOL_DIRECTORY: Array<{ id: NavTab; title: string; subtitle: string; keywo
   { id: 'messages', title: 'Messages & Study Groups', subtitle: 'Peer chats, group rooms & calls', keywords: 'chat group dm message call video' },
   { id: 'profile', title: 'Scholar Profile & Ranks', subtitle: 'Leaderboard, milestones & desk photos', keywords: 'rank leaderboard profile badges milestone' },
   { id: 'settings', title: 'Workspace Settings', subtitle: 'Theme tint, density & audio chime', keywords: 'settings preferences theme sound tint' },
+  { id: 'download', title: 'Download App', subtitle: 'Android APK installer & latest build', keywords: 'download app android apk mobile install phone' },
 ];
 
 export function searchWorkspaceItems(

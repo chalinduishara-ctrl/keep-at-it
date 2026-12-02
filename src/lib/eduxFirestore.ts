@@ -4,6 +4,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   increment,
@@ -44,11 +45,15 @@ import {
   normalizePriority,
   sanitizeAge,
   sanitizeBoundedText,
+  sanitizeCoordinate,
+  sanitizeGrade,
   sanitizeImageDataUrl,
+  sanitizeLocationLabel,
   sanitizePhotoUrl,
   sanitizeSafeHttpUrl,
   sanitizeSelectedSubjects,
   sanitizeStudyLevel,
+  sanitizeTerm,
 } from './validation';
 
 const COMMUNITY_EPOCH = Timestamp.fromDate(new Date('2020-01-01T00:00:00.000Z'));
@@ -90,7 +95,7 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
   const publicRef = doc(db, 'publicProfiles', uid);
 
   const displayName = sanitizeBoundedText(
-    firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'EduX Scholar',
+    firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Do at it Scholar',
     BLUEPRINT_LIMITS.maxDisplayNameLength
   );
   const email = sanitizeBoundedText(firebaseUser.email || '', BLUEPRINT_LIMITS.maxEmailLength);
@@ -220,10 +225,13 @@ export function subscribeUserWorkspace(
         ...rawSettings,
         themeMode: normalizeThemeMode(rawSettings.themeMode),
       };
+      const approxLat = sanitizeCoordinate(d.approxLat, -90, 90);
+      const approxLng = sanitizeCoordinate(d.approxLng, -180, 180);
+      const locationLabel = sanitizeLocationLabel(d.locationLabel);
       onChange({
         profile: {
           uid: d.uid ?? uid,
-          displayName: d.displayName ?? 'EduX Scholar',
+          displayName: d.displayName ?? 'Do at it Scholar',
           email: d.email ?? '',
           photoURL: sanitizePhotoUrl(d.photoURL),
           age: sanitizeAge(d.age),
@@ -237,10 +245,32 @@ export function subscribeUserWorkspace(
           streakDays: Number(d.streakDays) || 1,
           followers: [],
           following: Array.isArray(d.following) ? d.following : [],
-          gallery: Array.isArray(d.gallery) ? d.gallery : [],
+          ...(approxLat !== undefined ? { approxLat } : {}),
+          ...(approxLng !== undefined ? { approxLng } : {}),
+          ...(locationLabel !== undefined ? { locationLabel } : {}),
+          gallery: Array.isArray(d.gallery)
+            ? d.gallery.map((item: Record<string, unknown>) => ({
+                id: typeof item?.id === 'string' ? item.id : '',
+                title: typeof item?.title === 'string' ? item.title : '',
+                caption: typeof item?.caption === 'string' ? item.caption : '',
+                likes: Array.isArray(item?.likes) ? item.likes : [],
+                dataUrl: sanitizeImageDataUrl(typeof item?.dataUrl === 'string' ? item.dataUrl : undefined),
+              }))
+            : [],
         },
         timetable: d.timetable && typeof d.timetable === 'object' ? d.timetable : {},
-        bookmarks: Array.isArray(d.bookmarks) ? d.bookmarks : [],
+        bookmarks: Array.isArray(d.bookmarks)
+          ? d.bookmarks.map((bm: Record<string, unknown>) => ({
+              id: typeof bm?.id === 'string' ? bm.id : '',
+              title: typeof bm?.title === 'string' ? bm.title : '',
+              url: sanitizeSafeHttpUrl(typeof bm?.url === 'string' ? bm.url : '') ?? 'https://www.doenets.lk',
+              subject: typeof bm?.subject === 'string' ? bm.subject : 'General',
+              platform: (bm?.platform === 'YouTube' || bm?.platform === 'Drive PDF' || bm?.platform === 'Article' || bm?.platform === 'Other')
+                ? bm.platform
+                : 'Other',
+              createdAt: typeof bm?.createdAt === 'string' ? bm.createdAt : new Date().toISOString(),
+            }))
+          : [],
         settings,
       });
     },
@@ -265,6 +295,9 @@ export function subscribePublicProfiles(
       snap.docs.forEach((docSnap) => {
         const d = docSnap.data();
         if (d.uid === currentUid) return;
+        const approxLat = sanitizeCoordinate(d.approxLat, -90, 90);
+        const approxLng = sanitizeCoordinate(d.approxLng, -180, 180);
+        const locationLabel = sanitizeLocationLabel(d.locationLabel);
         list.push({
           uid: d.uid,
           displayName: d.displayName ?? 'Scholar',
@@ -272,9 +305,13 @@ export function subscribePublicProfiles(
           stream: d.stream ?? 'G.C.E. Scholar',
           bio: d.bio ?? '',
           totalStudyMinutes: Number(d.totalStudyMinutes) || 0,
+          sessionsCompleted: Number(d.sessionsCompleted) || 0,
           isOnline: Boolean(d.isOnline),
           followersCount: Number(d.followersCount) || 0,
           mutualCount: 0,
+          ...(approxLat !== undefined ? { approxLat } : {}),
+          ...(approxLng !== undefined ? { approxLng } : {}),
+          ...(locationLabel !== undefined ? { locationLabel } : {}),
         });
       });
       list.sort((a, b) => b.totalStudyMinutes - a.totalStudyMinutes);
@@ -316,13 +353,15 @@ export function subscribeResources(onChange: (resources: StudyResource[]) => voi
   const q = query(
     collection(db, path),
     where('level', 'in', ['ol', 'al']),
-    limit(40)
+    limit(100)
   );
   return onSnapshot(
     q,
     (snap) => {
       const items: StudyResource[] = snap.docs.map((docSnap) => {
         const d = docSnap.data();
+        const grade = sanitizeGrade(d.grade);
+        const term = sanitizeTerm(d.term);
         return {
           id: docSnap.id,
           level: d.level === 'ol' ? 'ol' : 'al',
@@ -332,11 +371,13 @@ export function subscribeResources(onChange: (resources: StudyResource[]) => voi
           title: d.title ?? '',
           summary: d.summary ?? '',
           content: d.content ?? '',
-          uploadedBy: d.uploadedBy ?? 'EduX Scholar',
+          uploadedBy: d.uploadedBy ?? 'Do at it Scholar',
           ownerId: d.ownerId ?? '',
           createdAt: toIsoString(d.createdAt),
           fileType: d.fileType ?? 'PDF Note',
           fileName: d.fileName,
+          ...(grade !== undefined ? { grade } : {}),
+          ...(term !== undefined ? { term } : {}),
         };
       });
       items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -366,7 +407,7 @@ export function subscribePosts(onChange: (posts: SocialPost[]) => void): Unsubsc
           userStream: d.userStream ?? 'G.C.E. Scholar',
           subjectTag: d.subjectTag ?? 'General',
           text: d.text ?? '',
-          imageDataUrl: d.imageDataUrl,
+          imageDataUrl: sanitizeImageDataUrl(typeof d.imageDataUrl === 'string' ? d.imageDataUrl : undefined),
           likes: Array.isArray(d.likes) ? d.likes : [],
           bookmarkedBy: Array.isArray(d.bookmarkedBy) ? d.bookmarkedBy : [],
           comments: [],
@@ -465,11 +506,13 @@ export function subscribeDirectChats(
         const peerId = participants.find((id) => id !== uid) ?? uid;
         const names = (d.participantNames ?? {}) as Record<string, string>;
         const streams = (d.participantStreams ?? {}) as Record<string, string>;
+        const updatedIso = toIsoString(d.updatedAt);
         return {
           id: docSnap.id,
           peerId,
           peerName: names[peerId] ?? 'Scholar',
           peerStream: streams[peerId] ?? 'Study Peer',
+          lastMessageAt: updatedIso,
           isOnline: false,
           messages: d.lastMessageText
             ? [
@@ -478,12 +521,13 @@ export function subscribeDirectChats(
                   senderId: peerId,
                   senderName: names[peerId] ?? 'Scholar',
                   text: d.lastMessageText,
-                  createdAt: toIsoString(d.updatedAt),
+                  createdAt: updatedIso,
                 },
               ]
             : [],
         };
       });
+      threads.sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
       onChange(threads);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
@@ -604,12 +648,58 @@ export async function toggleTaskInDb(taskId: string, nextCompleted: boolean): Pr
   }
 }
 
+export async function updateTaskInDb(
+  taskId: string,
+  patch: Partial<Pick<StudyTask, 'text' | 'subject' | 'priority' | 'completed'>>
+): Promise<void> {
+  const path = `tasks/${taskId}`;
+  const updatePayload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.text !== undefined) {
+    const cleanText = sanitizeBoundedText(patch.text, BLUEPRINT_LIMITS.maxTaskTextLength);
+    if (!cleanText) return;
+    updatePayload.text = cleanText;
+  }
+  if (patch.subject !== undefined) {
+    updatePayload.subject = sanitizeBoundedText(
+      patch.subject || 'General',
+      BLUEPRINT_LIMITS.maxSubjectLength
+    );
+  }
+  if (patch.priority !== undefined) {
+    updatePayload.priority = normalizePriority(patch.priority);
+  }
+  if (patch.completed !== undefined) {
+    updatePayload.completed = Boolean(patch.completed);
+  }
+  try {
+    await updateDoc(doc(db, 'tasks', taskId), updatePayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteTaskInDb(taskId: string): Promise<void> {
   const path = `tasks/${taskId}`;
   try {
     await deleteDoc(doc(db, 'tasks', taskId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearCompletedTasksInDb(completedTaskIds: string[]): Promise<void> {
+  const validIds = completedTaskIds.filter((id) => isValidBlueprintId(id)).slice(0, 50);
+  if (validIds.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    validIds.forEach((taskId) => {
+      batch.delete(doc(db, 'tasks', taskId));
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'tasks');
   }
 }
 
@@ -650,6 +740,14 @@ export async function createResourceInDb(
   };
   if (resource.fileName) {
     payload.fileName = sanitizeBoundedText(resource.fileName, BLUEPRINT_LIMITS.maxFileNameLength);
+  }
+  const cleanGrade = sanitizeGrade(resource.grade);
+  const cleanTerm = sanitizeTerm(resource.term);
+  if (cleanGrade !== undefined) {
+    payload.grade = cleanGrade;
+  }
+  if (cleanTerm !== undefined) {
+    payload.term = cleanTerm;
   }
   try {
     await setDoc(doc(db, 'resources', id), payload);
@@ -747,6 +845,32 @@ export async function updateProfileInDb(
     if (Object.keys(pubPatch).length > 1) {
       batch.update(doc(db, 'publicProfiles', uid), pubPatch);
     }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+}
+
+export async function updateUserLocationInDb(
+  uid: string,
+  location: { approxLat?: number; approxLng?: number; locationLabel?: string } | null
+): Promise<void> {
+  const userPath = `users/${uid}`;
+  const cleanLat = location ? sanitizeCoordinate(location.approxLat, -90, 90) : undefined;
+  const cleanLng = location ? sanitizeCoordinate(location.approxLng, -180, 180) : undefined;
+  const cleanLabel = location ? sanitizeLocationLabel(location.locationLabel) : undefined;
+
+  const patch: Record<string, unknown> = {
+    approxLat: cleanLat !== undefined ? cleanLat : deleteField(),
+    approxLng: cleanLng !== undefined ? cleanLng : deleteField(),
+    locationLabel: cleanLabel !== undefined ? cleanLabel : deleteField(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', uid), patch);
+    batch.update(doc(db, 'publicProfiles', uid), patch);
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, userPath);

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Delete, History, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Check, Copy, Delete, History, Trash2 } from 'lucide-react';
 import { evaluateMathExpression } from '../utils/calculator';
 
 interface CalcHistoryItem {
@@ -11,31 +11,34 @@ interface CalcHistoryItem {
 export const Calculator: React.FC = () => {
   const [expression, setExpression] = useState('');
   const [resultPreview, setResultPreview] = useState('0');
+  const [lastAnswer, setLastAnswer] = useState<string>('0');
   const [errorMsg, setErrorMsg] = useState('');
   const [scientific, setScientific] = useState(true);
   const [history, setHistory] = useState<CalcHistoryItem[]>([]);
+  const [copied, setCopied] = useState(false);
 
-  const appendToken = (token: string) => {
+  const appendToken = useCallback((token: string) => {
     setErrorMsg('');
     setExpression((prev) => prev + token);
-  };
+  }, []);
 
-  const handleClear = () => {
+  const handleClear = useCallback(() => {
     setExpression('');
     setResultPreview('0');
     setErrorMsg('');
-  };
+  }, []);
 
-  const handleBackspace = () => {
+  const handleBackspace = useCallback(() => {
     setErrorMsg('');
     setExpression((prev) => prev.slice(0, -1));
-  };
+  }, []);
 
-  const handleEvaluate = () => {
+  const handleEvaluate = useCallback(() => {
     if (!expression.trim()) return;
     const evaluation = evaluateMathExpression(expression);
     if (evaluation.ok && evaluation.formatted !== undefined) {
       setResultPreview(evaluation.formatted);
+      setLastAnswer(evaluation.formatted);
       setErrorMsg('');
       setHistory((prev) => [
         { id: `calc-${Date.now()}`, expression, result: evaluation.formatted! },
@@ -44,6 +47,16 @@ export const Calculator: React.FC = () => {
       setExpression(evaluation.formatted);
     } else {
       setErrorMsg(evaluation.error ?? 'Invalid expression');
+    }
+  }, [expression]);
+
+  const handleCopyResult = async () => {
+    try {
+      await navigator.clipboard.writeText(resultPreview);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard optional
     }
   };
 
@@ -69,7 +82,7 @@ export const Calculator: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, [appendToken, handleBackspace, handleClear, handleEvaluate]);
 
   const standardButtons = [
     { label: 'C', action: handleClear, style: 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-400/30 hover:bg-rose-100 dark:hover:bg-rose-500/25' },
@@ -91,7 +104,7 @@ export const Calculator: React.FC = () => {
     { label: '0', action: () => appendToken('0') },
     { label: '.', action: () => appendToken('.') },
     { label: 'DEL', action: handleBackspace, icon: true },
-    { label: '=', action: handleEvaluate, style: 'bg-sky-600 dark:bg-sky-500 text-white border-sky-600 dark:border-sky-500 hover:bg-sky-700 dark:hover:bg-sky-600' },
+    { label: '=', action: handleEvaluate, style: 'bg-sky-600 dark:bg-sky-500 dark:text-slate-950 text-white border-sky-600 dark:border-sky-500 hover:bg-sky-700 dark:hover:bg-sky-400' },
   ];
 
   const scientificKeys = [
@@ -103,6 +116,10 @@ export const Calculator: React.FC = () => {
     { label: 'log', token: 'log(' },
     { label: 'ln', token: 'ln(' },
     { label: 'π', token: 'pi' },
+    { label: 'e', token: 'e' },
+    { label: '|x|', token: 'abs(' },
+    { label: '%', token: '%' },
+    { label: 'Ans', token: lastAnswer },
   ];
 
   return (
@@ -124,20 +141,34 @@ export const Calculator: React.FC = () => {
         </div>
 
         {/* Display Screen */}
-        <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950 border border-sky-500/20 text-white p-4 sm:p-5 mb-4 sm:mb-5 text-right shadow-inner">
+        <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950 border border-sky-500/20 text-white p-4 sm:p-5 mb-4 sm:mb-5 shadow-inner">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="text-[11px] font-mono font-semibold text-sky-300/90">
+              DEG
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCopyResult()}
+              aria-label="Copy calculator result"
+              className="text-[11px] font-medium text-slate-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+            >
+              {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
           <div
             data-testid="calc-expression"
-            className="min-h-[24px] text-sm font-mono text-slate-400 break-all"
+            className="min-h-[24px] text-sm font-mono text-slate-400 break-all text-right"
           >
             {expression || '0'}
           </div>
           <div
             data-testid="calc-result"
-            className="text-3xl sm:text-4xl font-bold font-mono tabular-nums mt-1 truncate"
+            className="text-3xl sm:text-4xl font-bold font-mono tabular-nums mt-1 truncate text-right"
           >
             {errorMsg ? 'Error' : resultPreview}
           </div>
-          {errorMsg && <p className="text-xs text-rose-400 mt-1">{errorMsg}</p>}
+          {errorMsg && <p className="text-xs text-rose-400 mt-1 text-right">{errorMsg}</p>}
         </div>
 
         {/* Scientific Row */}
@@ -221,3 +252,4 @@ export const Calculator: React.FC = () => {
     </div>
   );
 };
+

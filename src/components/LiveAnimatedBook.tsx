@@ -137,7 +137,7 @@ export const LiveAnimatedBook: React.FC<LiveAnimatedBookProps> = ({
                 <div className="space-y-2.5 sm:space-y-3 opacity-90">
                   <div className="flex items-center justify-between">
                     <span
-                      className={`text-[9px] sm:text-[11px] font-mono tracking-widest uppercase font-semibold ${
+                      className={`text-[9px] sm:text-[11px] font-mono font-semibold ${
                         isDark ? 'text-sky-300 dark-text-glow' : 'text-sky-600/75'
                       }`}
                     >
@@ -200,11 +200,11 @@ export const LiveAnimatedBook: React.FC<LiveAnimatedBookProps> = ({
                       143
                     </span>
                     <span
-                      className={`text-[9px] sm:text-[11px] font-mono tracking-widest uppercase font-semibold ${
+                      className={`text-[9px] sm:text-[11px] font-mono font-semibold ${
                         isDark ? 'text-sky-300 dark-text-glow' : 'text-sky-600/75'
                       }`}
                     >
-                      EduX Notes
+                      Do at it Notes
                     </span>
                   </div>
                   <div className={`h-[1px] w-full ${isDark ? 'bg-sky-400/35' : 'bg-sky-200/70'}`} />
