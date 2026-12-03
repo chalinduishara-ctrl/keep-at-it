@@ -1,4 +1,4 @@
-import type { StudyLevel, WorkspaceState } from '../types/edux';
+import type { StudyLevel, WorkspaceState } from '../types/edux.ts';
 
 export interface SubjectDefinition {
   id: string;

@@ -1,5 +1,5 @@
-import { AL_SUBJECTS, AL_STREAM_OPTIONS, DEFAULT_OL_SUBJECT_IDS, OL_SUBJECTS } from '../data/seedData';
-import type { StudyLevel, StudyTask, TimetableSlot } from '../types/edux';
+import { AL_SUBJECTS, AL_STREAM_OPTIONS, DEFAULT_OL_SUBJECT_IDS, OL_SUBJECTS } from '../data/seedData.ts';
+import type { StudyLevel, StudyTask, TimetableSlot } from '../types/edux.ts';
 
 export type PreferredStudyTime = 'early_bird' | 'afternoon' | 'night_owl' | 'balanced';
 export type StudyPacing = 'gentle' | 'balanced' | 'sprint';
