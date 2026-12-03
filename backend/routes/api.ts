@@ -12,7 +12,7 @@ import { requireVerifiedAuth, type AuthenticatedRequest } from '../middleware/au
 import { createRateLimiter } from '../middleware/rateLimit.ts';
 import { enforceNoCacheApi, enforceStrictApiOrigin } from '../middleware/security.ts';
 
-const apkReleaseStore = new ApkReleaseStore();
+const apkReleaseStore = new ApkReleaseStore({ r2Config: SERVER_CONFIG.r2 });
 
 function decodeHeaderValue(raw: string | string[] | undefined): string {
   const first = Array.isArray(raw) ? raw[0] : raw;
@@ -207,7 +207,7 @@ export function createApiRouter(): Router {
     });
   });
 
-  // Public Android APK binary download stream
+  // Public Android APK binary download (R2 public redirect, R2 stream, or local stream)
   router.get('/v1/app-release/download', readRateLimit, enforceNoCacheApi, async (req, res) => {
     const target = await apkReleaseStore.getDownloadTarget();
     if (!target) {
@@ -215,21 +215,45 @@ export function createApiRouter(): Router {
       return;
     }
 
-    const { filePath, manifest } = target;
+    if (target.kind === 'redirect') {
+      void apkReleaseStore.incrementDownloadCount();
+      res.redirect(302, target.redirectUrl);
+      return;
+    }
+
+    const { manifest } = target;
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     res.setHeader('Content-Disposition', `attachment; filename="${manifest.fileName}"`);
     res.setHeader('Content-Length', String(manifest.sizeBytes));
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
-    const stream = fs.createReadStream(filePath);
+    let stream;
+    try {
+      stream =
+        target.kind === 'r2-stream'
+          ? await target.openStream()
+          : fs.createReadStream(target.filePath);
+    } catch {
+      if (!res.headersSent) {
+        res.status(404).json({ error: 'Unable to open APK release stream.' });
+      }
+      return;
+    }
+
     let counted = false;
 
-    stream.on('open', () => {
+    const markCounted = () => {
       if (!counted) {
         counted = true;
         void apkReleaseStore.incrementDownloadCount();
       }
-    });
+    };
+
+    if (target.kind === 'r2-stream') {
+      markCounted();
+    } else {
+      stream.on('open', markCounted);
+    }
 
     stream.on('error', () => {
       if (!res.headersSent) {

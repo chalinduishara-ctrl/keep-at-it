@@ -1,9 +1,19 @@
+import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 
 interface FirebaseAppletConfig {
   projectId: string;
   firestoreDatabaseId?: string;
+}
+
+export interface R2StorageConfig {
+  enabled: boolean;
+  accountId: string;
+  bucketName: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  publicBaseUrl: string;
 }
 
 function loadFirebaseProjectConfig(): FirebaseAppletConfig {
@@ -45,6 +55,40 @@ function parseAllowedOrigins(raw: string | undefined): Set<string> {
   return origins;
 }
 
+export function parseR2StorageConfig(env: NodeJS.ProcessEnv = process.env): R2StorageConfig {
+  const rawAccountId = (env.R2_ACCOUNT_ID ?? '').trim();
+  const rawBucketName = (env.R2_BUCKET_NAME ?? '').trim();
+  const accessKeyId = (env.R2_ACCESS_KEY_ID ?? '').trim();
+  const secretAccessKey = (env.R2_SECRET_ACCESS_KEY ?? '').trim();
+  const rawPublicUrl = (env.R2_PUBLIC_BASE_URL ?? '').trim();
+
+  const accountId = /^[a-f0-9]{16,64}$/i.test(rawAccountId) ? rawAccountId : '';
+  const bucketName = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(rawBucketName) ? rawBucketName : '';
+
+  let publicBaseUrl = '';
+  if (rawPublicUrl) {
+    try {
+      const parsed = new URL(rawPublicUrl);
+      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+        publicBaseUrl = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+      }
+    } catch {
+      publicBaseUrl = '';
+    }
+  }
+
+  const enabled = Boolean(accountId && bucketName && accessKeyId && secretAccessKey);
+
+  return {
+    enabled,
+    accountId,
+    bucketName,
+    accessKeyId,
+    secretAccessKey,
+    publicBaseUrl,
+  };
+}
+
 const fbConfig = loadFirebaseProjectConfig();
 
 export const SERVER_CONFIG = {
@@ -55,6 +99,7 @@ export const SERVER_CONFIG = {
   allowedOrigins: parseAllowedOrigins(process.env.ALLOWED_ORIGINS),
   firebaseProjectId: fbConfig.projectId,
   firestoreDatabaseId: fbConfig.firestoreDatabaseId || '(default)',
+  r2: parseR2StorageConfig(process.env),
   maxJsonBodyBytes: '64kb',
   rateLimit: {
     readWindowMs: 60_000,

@@ -65,6 +65,7 @@ test('ApkReleaseStore saves, serves, counts downloads, and deletes cleanly', asy
 
     const target = await store.getDownloadTarget();
     assert.ok(target);
+    assert.equal(target.kind, 'local-file');
     assert.equal(target.manifest.fileName, 'Do-at-it-v1.0.0.apk');
 
     // Reject non-APK signature without wiping the valid existing release
@@ -132,6 +133,107 @@ test('ApkReleaseStore supports chunked APK upload init, chunk streaming, and com
       () => store.appendChunkStream(badInit.uploadId, 'admin_1', 0, Readable.from([Buffer.from('not-an-apk!!')])),
       (err: unknown) => err instanceof ApkUploadError && err.status === 400
     );
+  } finally {
+    await fsp.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('ApkReleaseStore publishes to and deletes from R2 when configured via env', async () => {
+  const { parseR2StorageConfig } = await import('../config.ts');
+  const validCfg = parseR2StorageConfig({
+    R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    R2_BUCKET_NAME: 'my-test-bucket',
+    R2_ACCESS_KEY_ID: 'test-access-key',
+    R2_SECRET_ACCESS_KEY: 'test-secret-key',
+    R2_PUBLIC_BASE_URL: 'https://pub-example.r2.dev/',
+  });
+  assert.equal(validCfg.enabled, true);
+  assert.equal(validCfg.publicBaseUrl, 'https://pub-example.r2.dev');
+
+  const invalidPublicCfg = parseR2StorageConfig({
+    R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    R2_BUCKET_NAME: 'my-test-bucket',
+    R2_ACCESS_KEY_ID: 'test-access-key',
+    R2_SECRET_ACCESS_KEY: 'test-secret-key',
+    R2_PUBLIC_BASE_URL: 'http://insecure.example.com',
+  });
+  assert.equal(invalidPublicCfg.publicBaseUrl, '');
+
+  const objects = new Map<string, Buffer>();
+  const mockR2Client = {
+    async send(command: unknown): Promise<unknown> {
+      const cmd = command as {
+        constructor?: { name?: string };
+        input?: { Key?: string; Body?: Buffer | Readable };
+      };
+      const name = cmd.constructor?.name;
+      const key = cmd.input?.Key ?? '';
+      if (name === 'PutObjectCommand') {
+        const body = cmd.input?.Body;
+        if (Buffer.isBuffer(body)) {
+          objects.set(key, body);
+        } else if (body) {
+          const chunks: Buffer[] = [];
+          for await (const c of body as AsyncIterable<Buffer>) {
+            chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+          }
+          objects.set(key, Buffer.concat(chunks));
+        }
+        return {};
+      }
+      if (name === 'GetObjectCommand') {
+        const stored = objects.get(key);
+        if (!stored) {
+          const err = new Error('NoSuchKey') as Error & { name: string };
+          err.name = 'NoSuchKey';
+          throw err;
+        }
+        return { Body: Readable.from([stored]) };
+      }
+      if (name === 'DeleteObjectCommand') {
+        objects.delete(key);
+        return {};
+      }
+      return {};
+    },
+  };
+
+  const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-r2-stage-'));
+  const store = new ApkReleaseStore({
+    storageDir: tempDir,
+    r2Config: validCfg,
+    r2Client: mockR2Client,
+  });
+
+  try {
+    assert.equal(store.isR2Enabled, true);
+    assert.equal(await store.readManifest(), null);
+
+    const payload = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('r2-apk-bytes')]);
+    const saved = await store.saveUploadedStream(Readable.from([payload]), {
+      rawFileName: 'Do at it R2.apk',
+      rawVersion: '3.0.0',
+      rawNotes: 'Stored in R2',
+      contentLength: payload.length,
+    });
+    assert.equal(saved.fileName, 'Do-at-it-R2.apk');
+    assert.ok(objects.has('app-releases/release.apk'));
+    assert.ok(objects.has('app-releases/manifest.json'));
+
+    const target = await store.getDownloadTarget();
+    assert.ok(target);
+    assert.equal(target.kind, 'redirect');
+    if (target.kind === 'redirect') {
+      assert.equal(target.redirectUrl, 'https://pub-example.r2.dev/app-releases/release.apk');
+    }
+
+    await store.incrementDownloadCount();
+    const afterDl = await store.readManifest();
+    assert.equal(afterDl?.downloadCount, 1);
+
+    const deleted = await store.deleteRelease();
+    assert.equal(deleted, true);
+    assert.equal(objects.size, 0);
   } finally {
     await fsp.rm(tempDir, { recursive: true, force: true });
   }

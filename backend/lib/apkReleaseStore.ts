@@ -1,8 +1,16 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import type { R2StorageConfig } from '../config.ts';
 
 export const MAX_APK_BYTES = 150 * 1024 * 1024; // 150 MB
 export const MAX_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB max per chunk
@@ -10,6 +18,8 @@ export const RECOMMENDED_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB safe under 32 MB
 const DEFAULT_APK_FILENAME = 'Do-at-it-app.apk';
 const INTERNAL_APK_FILENAME = 'release.apk';
 const INTERNAL_MANIFEST_FILENAME = 'manifest.json';
+const R2_APK_OBJECT_KEY = 'app-releases/release.apk';
+const R2_MANIFEST_OBJECT_KEY = 'app-releases/manifest.json';
 const UPLOAD_SESSION_TTL_MS = 30 * 60 * 1000;
 const UPLOAD_ID_PATTERN = /^[a-f0-9-]{8,64}$/i;
 
@@ -22,6 +32,33 @@ export interface ApkReleaseManifest {
   sha256: string;
   uploadedAt: string;
   downloadCount: number;
+}
+
+export type ApkDownloadTarget =
+  | {
+      kind: 'local-file';
+      filePath: string;
+      manifest: ApkReleaseManifest;
+    }
+  | {
+      kind: 'redirect';
+      redirectUrl: string;
+      manifest: ApkReleaseManifest;
+    }
+  | {
+      kind: 'r2-stream';
+      manifest: ApkReleaseManifest;
+      openStream: () => Promise<Readable>;
+    };
+
+export interface R2ObjectClient {
+  send(command: unknown): Promise<unknown>;
+}
+
+export interface ApkReleaseStoreOptions {
+  storageDir?: string;
+  r2Config?: R2StorageConfig;
+  r2Client?: R2ObjectClient;
 }
 
 interface ChunkUploadSession {
@@ -118,15 +155,112 @@ function confinePath(baseDir: string, fileName: string): string {
   return resolved;
 }
 
+function isS3NotFoundError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+  return (
+    e.name === 'NoSuchKey' ||
+    e.name === 'NotFound' ||
+    e.Code === 'NoSuchKey' ||
+    e.$metadata?.httpStatusCode === 404
+  );
+}
+
+async function readS3BodyText(body: unknown): Promise<string> {
+  if (!body || typeof body !== 'object') return '';
+  if (
+    'transformToString' in body &&
+    typeof (body as { transformToString?: () => Promise<string> }).transformToString === 'function'
+  ) {
+    return (body as { transformToString: (encoding?: string) => Promise<string> }).transformToString(
+      'utf-8'
+    );
+  }
+  const chunks: Buffer[] = [];
+  for await (const chunk of body as AsyncIterable<Buffer | Uint8Array | string>) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString('utf-8');
+}
+
+function normalizeManifest(
+  raw: Partial<ApkReleaseManifest> | null | undefined,
+  fallbackSizeBytes?: number,
+  fallbackUploadedAt?: string
+): ApkReleaseManifest | null {
+  if (!raw || typeof raw.fileName !== 'string' || typeof raw.version !== 'string') {
+    return null;
+  }
+  const sizeBytes =
+    typeof fallbackSizeBytes === 'number' && Number.isFinite(fallbackSizeBytes)
+      ? fallbackSizeBytes
+      : typeof raw.sizeBytes === 'number' && Number.isFinite(raw.sizeBytes)
+        ? Math.floor(raw.sizeBytes)
+        : 0;
+  if (sizeBytes < 4) {
+    return null;
+  }
+
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : 'current',
+    fileName: sanitizeApkFileName(raw.fileName),
+    version: sanitizeReleaseVersion(raw.version),
+    releaseNotes: sanitizeReleaseNotes(raw.releaseNotes),
+    sizeBytes,
+    sha256: typeof raw.sha256 === 'string' ? raw.sha256 : '',
+    uploadedAt:
+      typeof raw.uploadedAt === 'string' && raw.uploadedAt
+        ? raw.uploadedAt
+        : (fallbackUploadedAt ?? new Date().toISOString()),
+    downloadCount:
+      typeof raw.downloadCount === 'number' && Number.isFinite(raw.downloadCount)
+        ? Math.max(0, Math.floor(raw.downloadCount))
+        : 0,
+  };
+}
+
 export class ApkReleaseStore {
   private readonly storageDir: string;
+  private readonly r2Config: R2StorageConfig | null;
+  private readonly r2Client: R2ObjectClient | null;
   private mutationQueue: Promise<void> = Promise.resolve();
   private readonly uploadSessions = new Map<string, ChunkUploadSession>();
 
-  constructor(storageDir?: string) {
-    this.storageDir = path.resolve(
-      storageDir ?? path.join(process.cwd(), 'backend', 'storage', 'app_releases')
-    );
+  constructor(storageOrOptions?: string | ApkReleaseStoreOptions) {
+    const options: ApkReleaseStoreOptions =
+      typeof storageOrOptions === 'string'
+        ? { storageDir: storageOrOptions }
+        : (storageOrOptions ?? {});
+
+    const r2Cfg = options.r2Config?.enabled ? options.r2Config : null;
+    this.r2Config = r2Cfg;
+
+    if (r2Cfg) {
+      this.r2Client =
+        options.r2Client ??
+        new S3Client({
+          region: 'auto',
+          endpoint: `https://${r2Cfg.accountId}.r2.cloudflarestorage.com`,
+          credentials: {
+            accessKeyId: r2Cfg.accessKeyId,
+            secretAccessKey: r2Cfg.secretAccessKey,
+          },
+          requestChecksumCalculation: 'WHEN_REQUIRED',
+          responseChecksumValidation: 'WHEN_REQUIRED',
+        });
+      this.storageDir = path.resolve(
+        options.storageDir ?? path.join(os.tmpdir(), 'do-at-it-apk-staging')
+      );
+    } else {
+      this.r2Client = null;
+      this.storageDir = path.resolve(
+        options.storageDir ?? path.join(process.cwd(), 'backend', 'storage', 'app_releases')
+      );
+    }
+  }
+
+  get isR2Enabled(): boolean {
+    return Boolean(this.r2Config && this.r2Client);
   }
 
   private get manifestPath(): string {
@@ -165,9 +299,52 @@ export class ApkReleaseStore {
   }
 
   private async writeManifestAtomic(manifest: ApkReleaseManifest): Promise<void> {
+    if (this.r2Config && this.r2Client) {
+      await this.r2Client.send(
+        new PutObjectCommand({
+          Bucket: this.r2Config.bucketName,
+          Key: R2_MANIFEST_OBJECT_KEY,
+          Body: Buffer.from(JSON.stringify(manifest, null, 2), 'utf-8'),
+          ContentType: 'application/json',
+          CacheControl: 'no-store',
+        })
+      );
+      return;
+    }
+
     const tmpManifest = this.tempManifestPath;
     await fsp.writeFile(tmpManifest, JSON.stringify(manifest, null, 2), 'utf-8');
     await fsp.rename(tmpManifest, this.manifestPath);
+  }
+
+  private async publishApkFromTempFile(
+    tempPath: string,
+    manifest: ApkReleaseManifest
+  ): Promise<void> {
+    if (this.r2Config && this.r2Client) {
+      const bodyStream = fs.createReadStream(tempPath);
+      try {
+        await this.r2Client.send(
+          new PutObjectCommand({
+            Bucket: this.r2Config.bucketName,
+            Key: R2_APK_OBJECT_KEY,
+            Body: bodyStream,
+            ContentLength: manifest.sizeBytes,
+            ContentType: 'application/vnd.android.package-archive',
+            ContentDisposition: `attachment; filename="${manifest.fileName}"`,
+            CacheControl: 'no-cache, must-revalidate',
+          })
+        );
+        await this.writeManifestAtomic(manifest);
+      } finally {
+        bodyStream.destroy();
+        await fsp.rm(tempPath, { force: true }).catch(() => undefined);
+      }
+      return;
+    }
+
+    await fsp.rename(tempPath, this.apkPath);
+    await this.writeManifestAtomic(manifest);
   }
 
   async ensureDir(): Promise<void> {
@@ -175,6 +352,26 @@ export class ApkReleaseStore {
   }
 
   async readManifest(): Promise<ApkReleaseManifest | null> {
+    if (this.r2Config && this.r2Client) {
+      try {
+        const res = (await this.r2Client.send(
+          new GetObjectCommand({
+            Bucket: this.r2Config.bucketName,
+            Key: R2_MANIFEST_OBJECT_KEY,
+          })
+        )) as { Body?: unknown };
+        const raw = await readS3BodyText(res?.Body);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<ApkReleaseManifest>;
+        return normalizeManifest(parsed);
+      } catch (err) {
+        if (isS3NotFoundError(err)) {
+          return null;
+        }
+        return null;
+      }
+    }
+
     try {
       const [raw, stat] = await Promise.all([
         fsp.readFile(this.manifestPath, 'utf-8'),
@@ -184,25 +381,7 @@ export class ApkReleaseStore {
         return null;
       }
       const parsed = JSON.parse(raw) as Partial<ApkReleaseManifest>;
-      if (!parsed || typeof parsed.fileName !== 'string' || typeof parsed.version !== 'string') {
-        return null;
-      }
-      return {
-        id: typeof parsed.id === 'string' && parsed.id ? parsed.id : 'current',
-        fileName: sanitizeApkFileName(parsed.fileName),
-        version: sanitizeReleaseVersion(parsed.version),
-        releaseNotes: sanitizeReleaseNotes(parsed.releaseNotes),
-        sizeBytes: stat.size,
-        sha256: typeof parsed.sha256 === 'string' ? parsed.sha256 : '',
-        uploadedAt:
-          typeof parsed.uploadedAt === 'string' && parsed.uploadedAt
-            ? parsed.uploadedAt
-            : stat.mtime.toISOString(),
-        downloadCount:
-          typeof parsed.downloadCount === 'number' && Number.isFinite(parsed.downloadCount)
-            ? Math.max(0, Math.floor(parsed.downloadCount))
-            : 0,
-      };
+      return normalizeManifest(parsed, stat.size, stat.mtime.toISOString());
     } catch {
       return null;
     }
@@ -343,23 +522,27 @@ export class ApkReleaseStore {
     }
 
     const sha256Digest = hash.digest('hex');
-    return this.runSerialized(async () => {
-      const previous = await this.readManifest();
-      const manifest: ApkReleaseManifest = {
-        id: crypto.randomUUID(),
-        fileName: safeFileName,
-        version: safeVersion,
-        releaseNotes: safeNotes,
-        sizeBytes: totalBytes,
-        sha256: sha256Digest,
-        uploadedAt: new Date().toISOString(),
-        downloadCount: previous && previous.version === safeVersion ? previous.downloadCount : 0,
-      };
+    try {
+      return await this.runSerialized(async () => {
+        const previous = await this.readManifest();
+        const manifest: ApkReleaseManifest = {
+          id: crypto.randomUUID(),
+          fileName: safeFileName,
+          version: safeVersion,
+          releaseNotes: safeNotes,
+          sizeBytes: totalBytes,
+          sha256: sha256Digest,
+          uploadedAt: new Date().toISOString(),
+          downloadCount: previous && previous.version === safeVersion ? previous.downloadCount : 0,
+        };
 
-      await fsp.rename(tmpPath, this.apkPath);
-      await this.writeManifestAtomic(manifest);
-      return manifest;
-    });
+        await this.publishApkFromTempFile(tmpPath, manifest);
+        return manifest;
+      });
+    } catch (err) {
+      await cleanupTemp();
+      throw err;
+    }
   }
 
   async initChunkUpload(options: {
@@ -545,8 +728,7 @@ export class ApkReleaseStore {
             previous && previous.version === session.safeVersion ? previous.downloadCount : 0,
         };
 
-        await fsp.rename(session.tempPath, this.apkPath);
-        await this.writeManifestAtomic(manifest);
+        await this.publishApkFromTempFile(session.tempPath, manifest);
         return manifest;
       });
     } catch (err) {
@@ -563,10 +745,40 @@ export class ApkReleaseStore {
     await fsp.rm(session.tempPath, { force: true }).catch(() => undefined);
   }
 
-  async getDownloadTarget(): Promise<{ filePath: string; manifest: ApkReleaseManifest } | null> {
+  async getDownloadTarget(): Promise<ApkDownloadTarget | null> {
     const manifest = await this.readManifest();
     if (!manifest) return null;
+
+    if (this.r2Config && this.r2Client) {
+      if (this.r2Config.publicBaseUrl) {
+        return {
+          kind: 'redirect',
+          redirectUrl: `${this.r2Config.publicBaseUrl}/${R2_APK_OBJECT_KEY}`,
+          manifest,
+        };
+      }
+      const bucketName = this.r2Config.bucketName;
+      const client = this.r2Client;
+      return {
+        kind: 'r2-stream',
+        manifest,
+        openStream: async () => {
+          const res = (await client.send(
+            new GetObjectCommand({
+              Bucket: bucketName,
+              Key: R2_APK_OBJECT_KEY,
+            })
+          )) as { Body?: Readable };
+          if (!res?.Body) {
+            throw new ApkUploadError(404, 'APK binary not found in R2 storage.');
+          }
+          return res.Body;
+        },
+      };
+    }
+
     return {
+      kind: 'local-file',
       filePath: this.apkPath,
       manifest,
     };
@@ -587,6 +799,19 @@ export class ApkReleaseStore {
   async deleteRelease(): Promise<boolean> {
     return this.runSerialized(async () => {
       const existing = await this.readManifest();
+
+      if (this.r2Config && this.r2Client) {
+        const bucket = this.r2Config.bucketName;
+        // Delete manifest first so readers never observe a dangling manifest without an APK
+        await this.r2Client
+          .send(new DeleteObjectCommand({ Bucket: bucket, Key: R2_MANIFEST_OBJECT_KEY }))
+          .catch(() => undefined);
+        await this.r2Client
+          .send(new DeleteObjectCommand({ Bucket: bucket, Key: R2_APK_OBJECT_KEY }))
+          .catch(() => undefined);
+        return existing !== null;
+      }
+
       await Promise.all([
         fsp.rm(this.apkPath, { force: true }).catch(() => undefined),
         fsp.rm(this.manifestPath, { force: true }).catch(() => undefined),
