@@ -178,11 +178,15 @@ test('/oauth enforces redirect allowlist, PKCE S256, single-use auth codes, and 
       `${rootUrl}/oauth/authorize?response_type=code&client_id=${encodeURIComponent(client.client_id)}&redirect_uri=${encodeURIComponent(geminiRedirect)}&state=${encodeURIComponent(state)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256&scope=mcp%3Atools`
     );
     assert.equal(authPageRes.status, 200);
+    const getCsp = authPageRes.headers.get('content-security-policy') ?? '';
+    assert.ok(getCsp.includes("default-src 'none'"));
+    assert.ok(getCsp.includes("frame-ancestors 'none'"));
+    assert.ok(getCsp.includes("form-action 'self' https://oauth-redirect.googleusercontent.com"));
     const html = await authPageRes.text();
     const csrfMatch = /name="csrf_token"\s+value="([^"]+)"/.exec(html);
     assert.ok(csrfMatch?.[1]);
 
-    // 4. Reject wrong server passcode
+    // 4. Reject wrong server passcode and preserve permissive OAuth callback form-action CSP
     const wrongDecision = await fetch(`${rootUrl}/oauth/authorize`, {
       method: 'POST',
       redirect: 'manual',
@@ -194,6 +198,8 @@ test('/oauth enforces redirect allowlist, PKCE S256, single-use auth codes, and 
       }).toString(),
     });
     assert.equal(wrongDecision.status, 401);
+    const retryCsp = wrongDecision.headers.get('content-security-policy') ?? '';
+    assert.ok(retryCsp.includes("form-action 'self' https://oauth-redirect.googleusercontent.com"));
 
     // 5. Approve with valid passcode + privacy-stripped Origin: null (e.g. Brave / noopener popup)
     const approveRes = await fetch(`${rootUrl}/oauth/authorize`, {

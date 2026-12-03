@@ -500,6 +500,22 @@ export function createOAuthRouter(options?: OAuthRouterOptions): Router {
 </html>`;
   }
 
+  function buildConsentCsp(redirectOrigin: string): string {
+    const safeOriginToken = /^https?:\/\/[^\s;,'"]+$/.test(redirectOrigin) ? redirectOrigin : '';
+    const formTargets = Array.from(
+      new Set(
+        [
+          "'self'",
+          safeOriginToken,
+          'https://gemini.google.com',
+          'https://aistudio.google.com',
+          'https://accounts.google.com',
+        ].filter(Boolean)
+      )
+    ).join(' ');
+    return `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action ${formTargets}`;
+  }
+
   // OAuth 2.1 Authorization Endpoint (PKCE S256 required)
   router.get('/authorize', (req: Request, res: Response) => {
     const authConfig = getMcpAuth();
@@ -553,14 +569,12 @@ export function createOAuthRouter(options?: OAuthRouterOptions): Router {
       authConfig.token
     );
 
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
-    );
+    const redirectOrigin = new URL(redirectUri).origin;
+    res.setHeader('Content-Security-Policy', buildConsentCsp(redirectOrigin));
     res.status(200).type('html').send(
       renderConsentHtml({
         clientName: clientEnv.clientName || 'Gemini MCP Client',
-        redirectOrigin: new URL(redirectUri).origin,
+        redirectOrigin,
         scope,
         csrfToken,
       })
@@ -597,10 +611,7 @@ export function createOAuthRouter(options?: OAuthRouterOptions): Router {
     }
 
     if (!passcode || !constantTimeDigestMatch(passcode, authConfig.token)) {
-      res.setHeader(
-        'Content-Security-Policy',
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
-      );
+      res.setHeader('Content-Security-Policy', buildConsentCsp(targetUrl.origin));
       res.status(401).type('html').send(
         renderConsentHtml({
           clientName: consent.clientName || 'Gemini MCP Client',
