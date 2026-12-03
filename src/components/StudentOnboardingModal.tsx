@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
-import { BookOpen, Check, GraduationCap, Sparkles } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronUp, FileText, GraduationCap, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   AL_STREAM_OPTIONS,
   AL_SUBJECTS,
   DEFAULT_OL_SUBJECT_IDS,
   OL_SUBJECTS,
 } from '../data/seedData';
+import {
+  CURRENT_TERMS_VERSION,
+  TERMS_DATA_DISCLOSURES,
+  TERMS_REGULATIONS_RULES,
+  validateOnboardingSubmission,
+} from '../data/legalPolicy';
 import { inferSchoolGradeFromAge } from '../utils/termTests';
 import type { StudyLevel, UserProfile } from '../types/edux';
 
@@ -16,6 +22,7 @@ interface StudentOnboardingModalProps {
     studyLevel: StudyLevel;
     stream: string;
     selectedSubjects: string[];
+    termsAccepted: boolean;
   }) => Promise<void>;
 }
 
@@ -38,6 +45,8 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
     }
     return AL_STREAM_OPTIONS[0].defaultSubjectIds;
   });
+  const [termsAccepted, setTermsAccepted] = useState<boolean>(Boolean(profile.termsAccepted));
+  const [showFullPolicy, setShowFullPolicy] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -75,12 +84,14 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!Number.isFinite(age) || age < 10 || age > 60) {
-      setError('Please enter a valid age between 10 and 60.');
-      return;
-    }
-    if (selectedSubjects.length === 0) {
-      setError('Please select at least one subject to personalize your workspace.');
+    const validationErr = validateOnboardingSubmission({
+      age,
+      studyLevel,
+      selectedSubjects,
+      termsAccepted,
+    });
+    if (validationErr) {
+      setError(validationErr);
       return;
     }
 
@@ -92,6 +103,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
         studyLevel,
         stream: studyLevel === 'ol' ? 'G.C.E. O/L' : alStream,
         selectedSubjects,
+        termsAccepted: true,
       });
     } catch {
       setError('Could not save your study profile. Please try again.');
@@ -110,7 +122,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="glass-surface-strong w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
+        className="glass-surface-strong w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
       >
         <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
           <span className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
@@ -181,7 +193,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
           <section className="space-y-2">
             <p className="text-sm font-bold text-slate-900 dark:text-white">2. Current Exam Level</p>
             <div
-              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10"
+              className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-1 p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10"
               role="radiogroup"
               aria-label="Exam level"
             >
@@ -265,7 +277,7 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10">
               {subjectPool.map((sub) => {
                 const picked = selectedSubjects.includes(sub.id);
                 return (
@@ -284,6 +296,81 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </section>
+
+          {/* 4 / 5. Terms, Regulations & Data Collection Disclosure */}
+          <section className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                {studyLevel === 'ol' ? '4' : '5'}. Terms, Regulations &amp; Data Policy
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowFullPolicy((prev) => !prev)}
+                className="text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                {showFullPolicy ? 'Hide Details' : 'Read Full Policy'}
+                {showFullPolicy ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10 p-3.5 space-y-3">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Before entering Do at it, please review every category of data we collect and our community rules (Policy v{CURRENT_TERMS_VERSION}):
+              </p>
+
+              {showFullPolicy && (
+                <div className="max-h-52 overflow-y-auto custom-scrollbar pr-1.5 space-y-2.5">
+                  {TERMS_DATA_DISCLOSURES.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-xl bg-white/90 dark:bg-slate-900/80 border border-sky-200/70 dark:border-slate-700/70 p-2.5 space-y-1"
+                    >
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">{item.title}</p>
+                      <p className="text-[11px] text-sky-800 dark:text-sky-300 font-medium">
+                        Collected: {item.dataCollected}
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {item.purpose}
+                      </p>
+                    </div>
+                  ))}
+                  <div className="rounded-xl bg-white/90 dark:bg-slate-900/80 border border-sky-200/70 dark:border-slate-700/70 p-2.5 space-y-1">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">Terms &amp; Community Regulations</p>
+                    <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed list-disc pl-4">
+                      {TERMS_REGULATIONS_RULES.map((rule) => (
+                        <li key={rule}>{rule}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              <label
+                htmlFor="onboard-terms-agree"
+                className={`min-h-[44px] flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                  termsAccepted
+                    ? 'bg-white dark:bg-slate-800 border-sky-500/70 dark:border-sky-400/60'
+                    : 'bg-white/75 dark:bg-slate-900/70 border-sky-200 dark:border-slate-700'
+                }`}
+              >
+                <input
+                  id="onboard-terms-agree"
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => {
+                    setTermsAccepted(e.target.checked);
+                    if (e.target.checked) setError('');
+                  }}
+                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 shrink-0 cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-relaxed">
+                  I have read and agree to the Terms, Regulations &amp; Data Collection Policy, and consent to Do at it storing the study &amp; account information listed above.
+                </span>
+              </label>
             </div>
           </section>
 

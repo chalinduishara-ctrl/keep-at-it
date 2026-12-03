@@ -76,8 +76,8 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
       builder: (context, constraints) {
         final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 520.0;
         final double bookW = widget.variant == BookAssemblyVariant.hero
-            ? maxW.clamp(264.0, 500.0)
-            : maxW.clamp(240.0, 360.0);
+            ? math.min(500.0, math.max(180.0, maxW))
+            : math.min(360.0, math.max(180.0, maxW));
         final double bookH = bookW * 0.63;
         final double compactScale = (bookW / 440.0).clamp(0.72, 1.0);
 
@@ -347,7 +347,13 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                       top: 6,
                                       bottom: 6,
                                       left: ((1.0 - leaf1T) * (halfPageW + 10))
-                                          .clamp(4.0, (bookW - bookW * 0.052) - halfPageW * 0.45),
+                                          .clamp(
+                                            4.0,
+                                            math.max(
+                                              4.0,
+                                              (bookW - bookW * 0.052) - halfPageW * 0.45,
+                                            ),
+                                          ),
                                       width: halfPageW * 0.46,
                                       child: Container(
                                         decoration: BoxDecoration(
@@ -367,7 +373,13 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                       top: 6,
                                       bottom: 6,
                                       left: ((1.0 - leaf2T) * (halfPageW + 10))
-                                          .clamp(4.0, (bookW - bookW * 0.052) - halfPageW * 0.45),
+                                          .clamp(
+                                            4.0,
+                                            math.max(
+                                              4.0,
+                                              (bookW - bookW * 0.052) - halfPageW * 0.45,
+                                            ),
+                                          ),
                                       width: halfPageW * 0.46,
                                       child: Container(
                                         decoration: BoxDecoration(

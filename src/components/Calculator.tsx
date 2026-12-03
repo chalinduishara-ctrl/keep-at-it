@@ -126,8 +126,8 @@ export const Calculator: React.FC = () => {
     <div className="max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
       {/* Main Calculator Panel */}
       <div className="lg:col-span-7 glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8">
-        <div className="flex items-center justify-between mb-4 sm:mb-5">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4 sm:mb-5">
+          <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">Academic Calculator</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">Safe expression parser · Keyboard supported</p>
           </div>
@@ -188,14 +188,14 @@ export const Calculator: React.FC = () => {
         )}
 
         {/* Keypad */}
-        <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
           {standardButtons.map((btn) => (
             <button
               key={btn.label}
               type="button"
               onClick={btn.action}
               aria-label={btn.label === 'DEL' ? 'Backspace' : btn.label}
-              className={`h-12 sm:h-14 rounded-xl border font-mono text-base font-bold transition-colors flex items-center justify-center cursor-pointer ${
+              className={`h-11 sm:h-14 rounded-xl border font-mono text-base font-bold transition-colors flex items-center justify-center cursor-pointer ${
                 btn.style ?? 'bg-white/90 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >

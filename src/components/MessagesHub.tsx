@@ -442,7 +442,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
           /* --- WhatsApp "New Chat / Registered Scholars" Directory --- */
           <>
             <div className="p-3 space-y-2.5 border-b border-sky-200/80 dark:border-slate-700/60 bg-sky-100/55 dark:bg-slate-900/70">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"
@@ -462,15 +462,15 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                   </div>
                 </div>
                 {profile.locationLabel && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 text-[11px] font-semibold text-sky-800 dark:text-sky-300 shrink-0">
-                    <MapPin className="w-3 h-3" />
-                    {profile.locationLabel}
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/70 border border-sky-200/80 dark:border-sky-800/70 text-[11px] font-semibold text-sky-800 dark:text-sky-300 shrink-0 max-w-full">
+                    <MapPin className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{profile.locationLabel}</span>
                     {onUpdateLocation && (
                       <button
                         type="button"
                         onClick={() => onUpdateLocation(null)}
                         aria-label="Clear saved location"
-                        className="ml-0.5 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                        className="ml-0.5 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer shrink-0"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -493,7 +493,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
               </div>
 
               {/* Coarse Location Suggestion Controls */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-col min-[380px]:flex-row items-stretch min-[380px]:items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleDetectGpsLocation}
@@ -801,71 +801,98 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
       >
         {tab === 'personal' && activeChat ? (
           <>
-            <div className="px-4 sm:px-5 py-3 border-b border-sky-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 sm:gap-3 bg-sky-100/55 dark:bg-slate-900/65 shrink-0">
-              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => setMobileThreadOpen(false)}
-                  aria-label="Back to conversations list"
-                  className="md:hidden min-w-[40px] min-h-[40px] -ml-1 rounded-xl flex items-center justify-center text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    openPeerProfile({
-                      uid: activeChat.peerId,
-                      displayName: activeChat.peerName,
-                      stream: activeChat.peerStream,
-                      isOnline: activeChat.isOnline,
-                      locationLabel: activeChat.peerLocationLabel,
-                    })
-                  }
-                  aria-label={`View ${activeChat.peerName}'s profile details`}
-                  title="Tap to view scholar profile"
-                  className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 text-left rounded-2xl px-2 py-1 -my-1 hover:bg-sky-50/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer group"
-                >
-                  <ScholarAvatar
-                    name={activeChat.peerName}
-                    photoURL={getPeerPhoto(activeChat.peerId)}
-                    size="md"
-                    online={activeChat.isOnline}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1">
-                      <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-sky-700 dark:group-hover:text-sky-300 transition-colors">
-                        {activeChat.peerName}
-                      </h2>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-300 shrink-0 transition-colors" />
+            <div className="border-b border-sky-200/80 dark:border-slate-700/60 bg-sky-100/55 dark:bg-slate-900/65 shrink-0">
+              <div className="px-3 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-3">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setMobileThreadOpen(false)}
+                    aria-label="Back to conversations list"
+                    className="md:hidden min-w-[38px] min-h-[38px] -ml-1 rounded-xl flex items-center justify-center text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openPeerProfile({
+                        uid: activeChat.peerId,
+                        displayName: activeChat.peerName,
+                        stream: activeChat.peerStream,
+                        isOnline: activeChat.isOnline,
+                        locationLabel: activeChat.peerLocationLabel,
+                      })
+                    }
+                    aria-label={`View ${activeChat.peerName}'s profile details`}
+                    title="Tap to view scholar profile"
+                    className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 text-left rounded-2xl px-1.5 sm:px-2 py-1 -my-1 hover:bg-sky-50/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer group"
+                  >
+                    <ScholarAvatar
+                      name={activeChat.peerName}
+                      photoURL={getPeerPhoto(activeChat.peerId)}
+                      size="md"
+                      online={activeChat.isOnline}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1">
+                        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-sky-700 dark:group-hover:text-sky-300 transition-colors">
+                          {activeChat.peerName}
+                        </h2>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-300 shrink-0 transition-colors" />
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {activeChat.isOnline ? 'Online' : 'Offline'} · {activeChat.peerStream}
+                        {activeChat.peerLocationLabel ? ` · ${activeChat.peerLocationLabel}` : ''}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {activeChat.isOnline ? 'Online' : 'Offline'} · {activeChat.peerStream}
-                      {activeChat.peerLocationLabel ? ` · ${activeChat.peerLocationLabel}` : ''}
-                    </p>
-                  </div>
-                </button>
+                  </button>
+                </div>
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCall({ peerName: activeChat.peerName, mode: 'voice' })}
+                    aria-label={`Start voice call with ${activeChat.peerName}`}
+                    className="p-2 sm:p-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveCall({ peerName: activeChat.peerName, mode: 'video' })}
+                    aria-label={`Start video call with ${activeChat.peerName}`}
+                    className="p-2 sm:p-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    <Video className="w-4 h-4" />
+                  </button>
+                  {onDeleteDirectChat && !activeChat.id.startsWith('chat-') && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDeleteChatId((prev) =>
+                          prev === activeChat.id ? null : activeChat.id
+                        )
+                      }
+                      aria-label="Delete conversation"
+                      title="Delete conversation"
+                      className={`p-2 sm:p-2.5 rounded-xl border cursor-pointer ${
+                        confirmDeleteChatId === activeChat.id
+                          ? 'border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400'
+                      }`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setActiveCall({ peerName: activeChat.peerName, mode: 'voice' })}
-                  aria-label={`Start voice call with ${activeChat.peerName}`}
-                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  <Phone className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveCall({ peerName: activeChat.peerName, mode: 'video' })}
-                  aria-label={`Start video call with ${activeChat.peerName}`}
-                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  <Video className="w-4 h-4" />
-                </button>
-                {onDeleteDirectChat && !activeChat.id.startsWith('chat-') && (
-                  confirmDeleteChatId === activeChat.id ? (
-                    <div className="inline-flex items-center gap-1">
+              {onDeleteDirectChat &&
+                !activeChat.id.startsWith('chat-') &&
+                confirmDeleteChatId === activeChat.id && (
+                  <div className="px-3 sm:px-5 py-2 border-t border-rose-200/70 dark:border-rose-500/25 bg-rose-50/90 dark:bg-rose-950/45 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-rose-700 dark:text-rose-200">
+                      Delete this conversation?
+                    </span>
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
@@ -874,31 +901,20 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                           setSelectedChatId(null);
                           setMobileThreadOpen(false);
                         }}
-                        className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
                       >
                         Delete
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteChatId(null)}
-                        className="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
                       >
                         Cancel
                       </button>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteChatId(activeChat.id)}
-                      aria-label="Delete conversation"
-                      title="Delete conversation"
-                      className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )
+                  </div>
                 )}
-              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-2.5 custom-scrollbar">
@@ -963,17 +979,17 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
           </>
         ) : tab === 'groups' && activeGroup ? (
           <>
-            <div className="px-4 sm:px-5 py-3 border-b border-sky-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 sm:gap-3 bg-sky-100/55 dark:bg-slate-900/65 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-sky-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 sm:gap-3 bg-sky-100/55 dark:bg-slate-900/65 shrink-0">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => setMobileThreadOpen(false)}
                   aria-label="Back to study groups list"
-                  className="md:hidden min-w-[40px] min-h-[40px] -ml-1 rounded-xl flex items-center justify-center text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                  className="md:hidden min-w-[38px] min-h-[38px] -ml-1 rounded-xl flex items-center justify-center text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{activeGroup.name}</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
                     ID: {activeGroup.displayId} · {activeGroup.subject} · {activeGroup.members.length} members
@@ -986,10 +1002,10 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                   setGroupNameInput(activeGroup.name);
                   setShowGroupSettings(true);
                 }}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <SettingsIcon className="w-3.5 h-3.5" />
-                Group Info
+                <span className="hidden min-[340px]:inline">Group Info</span>
               </button>
             </div>
 
@@ -1116,7 +1132,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
       {/* Create Group Modal */}
       {showCreateGroup && (
         <div role="dialog" aria-modal="true" onClick={() => setShowCreateGroup(false)} className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={handleCreateGroupSubmit} onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-4">
+          <form onSubmit={handleCreateGroupSubmit} onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Create Study Group</h3>
               <button type="button" onClick={() => setShowCreateGroup(false)} aria-label="Close" className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
@@ -1156,7 +1172,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
       {/* Group Settings Modal */}
       {showGroupSettings && activeGroup && (
         <div role="dialog" aria-modal="true" onClick={() => setShowGroupSettings(false)} className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-5">
+          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Group Settings · {activeGroup.displayId}</h3>
               <button type="button" onClick={() => setShowGroupSettings(false)} aria-label="Close" className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
@@ -1221,7 +1237,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
             {(activeGroup.ownerId === profile.uid || isAdmin) &&
               onDeleteGroup &&
               !activeGroup.id.startsWith('grp-') && (
-                <div className="pt-4 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-3">
+                <div className="pt-4 border-t border-slate-200/70 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold text-rose-700 dark:text-rose-300">Delete Study Group</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1276,7 +1292,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
           onClick={() => setInspectedPeerFallback(null)}
           className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl overflow-hidden shadow-2xl border border-sky-200/80 dark:border-white/10">
+          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl overflow-x-hidden shadow-2xl border border-sky-200/80 dark:border-white/10">
             <div className="px-5 py-4 border-b border-sky-200/80 dark:border-slate-700/60 flex items-center justify-between bg-sky-100/55 dark:bg-slate-900/60">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Scholar Info
@@ -1291,7 +1307,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="p-5 sm:p-6 space-y-5">
               {/* Avatar, Name & Status */}
               <div className="flex flex-col items-center text-center space-y-2.5">
                 <ScholarAvatar
@@ -1347,8 +1363,8 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
               </div>
 
               {/* Study Stats */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="p-3 rounded-2xl bg-sky-50/75 dark:bg-slate-900/70 border border-sky-200/70 dark:border-slate-700/60 text-center">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="p-2 sm:p-3 rounded-2xl bg-sky-50/75 dark:bg-slate-900/70 border border-sky-200/70 dark:border-slate-700/60 text-center">
                   <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400 mx-auto mb-1" />
                   <p className="text-base font-extrabold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                     {inspectedPeerDetails.totalStudyMinutes}m
@@ -1447,7 +1463,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
       {/* Active Call Overlay */}
       {activeCall && (
         <div role="dialog" aria-modal="true" onClick={() => setActiveCall(null)} className="fixed inset-0 z-50 bg-slate-900/70 dark:bg-slate-950/80 backdrop-blur-lg flex items-center justify-center p-4">
-          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-sm rounded-3xl p-8 text-center space-y-6">
+          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-sm max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl p-6 sm:p-8 text-center space-y-6">
             <div className="flex justify-center">
               <ScholarAvatar name={activeCall.peerName} size="xl" online />
             </div>

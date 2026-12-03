@@ -104,7 +104,7 @@ export const QuickToolsDrawer: React.FC<QuickToolsDrawerProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-surface-strong w-full md:max-w-2xl rounded-t-3xl md:rounded-3xl max-h-[86vh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="glass-surface-strong w-full md:max-w-2xl rounded-t-3xl md:rounded-3xl max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Mobile grab handle */}
         <div className="md:hidden pt-3 pb-1 flex justify-center shrink-0">
           <span className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
@@ -146,7 +146,7 @@ export const QuickToolsDrawer: React.FC<QuickToolsDrawerProps> = ({
         </div>
 
         {/* Scrollable Results OR Categorized All-Tools Grid */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-5 md:p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 md:p-6 space-y-5 sm:space-y-6">
           {query.trim().length > 0 ? (
             <div className="space-y-2">
               {searchResults.length > 0 ? (
@@ -238,7 +238,7 @@ export const QuickToolsDrawer: React.FC<QuickToolsDrawerProps> = ({
         </div>
 
         {/* Mobile Quick Account Actions Footer */}
-        <div className="px-5 py-3.5 border-t border-sky-200/80 dark:border-white/10 bg-sky-100/60 dark:bg-slate-900/70 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-sky-200/80 dark:border-white/10 bg-sky-100/60 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onToggleTheme}

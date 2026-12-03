@@ -65,8 +65,8 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
 
   const stageDimensions =
     variant === 'hero'
-      ? 'w-[300px] h-[205px] sm:w-[450px] sm:h-[295px] xl:w-[530px] xl:h-[345px]'
-      : 'w-[280px] h-[190px] sm:w-[370px] sm:h-[245px]';
+      ? 'w-[min(100%,300px)] h-[190px] sm:w-[450px] sm:h-[295px] xl:w-[530px] xl:h-[345px]'
+      : 'w-[min(100%,280px)] h-[180px] sm:w-[370px] sm:h-[245px]';
 
   return (
     <div

@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../data/legal_policy.dart';
 import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../utils/validation.dart';
 import '../widgets/edux_ui.dart';
 
@@ -12,11 +16,13 @@ class StudentOnboardingModal extends StatefulWidget {
   final StudyLevel? initialLevel;
   final String? initialStream;
   final List<String>? initialSubjects;
+  final bool initialTermsAccepted;
   final Future<void> Function({
     required int age,
     required StudyLevel studyLevel,
     required String stream,
     required List<String> selectedSubjects,
+    required bool termsAccepted,
   }) onComplete;
 
   const StudentOnboardingModal({
@@ -26,6 +32,7 @@ class StudentOnboardingModal extends StatefulWidget {
     this.initialLevel,
     this.initialStream,
     this.initialSubjects,
+    this.initialTermsAccepted = false,
     required this.onComplete,
   });
 
@@ -38,6 +45,8 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
   late StudyLevel _studyLevel;
   late String _alStream;
   late List<String> _selectedSubjects;
+  late bool _termsAccepted;
+  bool _showFullPolicy = true;
   String _error = '';
   bool _saving = false;
 
@@ -52,6 +61,7 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
     _selectedSubjects = widget.initialSubjects != null && widget.initialSubjects!.isNotEmpty
         ? List<String>.from(widget.initialSubjects!)
         : List<String>.from(alStreamOptions.first.defaultSubjectIds);
+    _termsAccepted = widget.initialTermsAccepted;
   }
 
   @override
@@ -107,6 +117,10 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
       setState(() => _error = 'Please select at least 1 subject to personalize your library.');
       return;
     }
+    if (!_termsAccepted) {
+      setState(() => _error = 'Please agree to the Terms, Regulations & Data Collection Policy to continue.');
+      return;
+    }
     final resolvedStream = _studyLevel == StudyLevel.ol ? 'G.C.E. O/L Scholar' : _alStream;
     setState(() {
       _saving = true;
@@ -118,6 +132,7 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
         studyLevel: _studyLevel,
         stream: resolvedStream,
         selectedSubjects: _selectedSubjects,
+        termsAccepted: true,
       );
     } catch (err) {
       if (!mounted) return;
@@ -135,6 +150,11 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
     final availableSubjects = _studyLevel == StudyLevel.ol ? olSubjects : alSubjects;
     final firstName = widget.displayName.split(' ').first;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final mq = MediaQuery.sizeOf(context);
+    final compact = mq.width < 360;
+    final outerH = compact ? 12.0 : 16.0;
+    final outerV = EduxResponsive.isShortHeight(mq.height) ? 8.0 : 16.0;
+    final modalPad = compact ? 16.0 : 22.0;
 
     return Container(
       color: isDark
@@ -142,10 +162,16 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
           : EduxColors.slate900.withOpacity(0.48),
       child: SafeArea(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
+          padding: EdgeInsets.fromLTRB(outerH, outerV, outerH, outerV + bottomInset),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 660, maxHeight: 740),
+              constraints: BoxConstraints(
+                maxWidth: 660,
+                maxHeight: math.min(
+                  740.0,
+                  EduxResponsive.maxDialogHeight(context, fraction: 0.94),
+                ),
+              ),
               child: GlassSurface(
                 variant: GlassVariant.strong,
                 borderRadius: 28,
@@ -154,7 +180,12 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
                     children: [
                       // Header
                       Container(
-                        padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+                        padding: EdgeInsets.fromLTRB(
+                          modalPad,
+                          compact ? 14 : 18,
+                          modalPad,
+                          compact ? 12 : 16,
+                        ),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: isDark
@@ -215,7 +246,7 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
                       // Scrollable Body
                       Flexible(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(22),
+                          padding: EdgeInsets.all(modalPad),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -319,26 +350,38 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _LevelRadioCard(
-                                      title: 'G.C.E. O/L',
-                                      subtitle: 'Ordinary Level (Grades 10–11)',
-                                      selected: _studyLevel == StudyLevel.ol,
-                                      onTap: () => _switchLevel(StudyLevel.ol),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _LevelRadioCard(
-                                      title: 'G.C.E. A/L',
-                                      subtitle: 'Advanced Level (Grades 12–13)',
-                                      selected: _studyLevel == StudyLevel.al,
-                                      onTap: () => _switchLevel(StudyLevel.al),
-                                    ),
-                                  ),
-                                ],
+                              LayoutBuilder(
+                                builder: (context, lc) {
+                                  final olCard = _LevelRadioCard(
+                                    title: 'G.C.E. O/L',
+                                    subtitle: 'Ordinary Level (Grades 10–11)',
+                                    selected: _studyLevel == StudyLevel.ol,
+                                    onTap: () => _switchLevel(StudyLevel.ol),
+                                  );
+                                  final alCard = _LevelRadioCard(
+                                    title: 'G.C.E. A/L',
+                                    subtitle: 'Advanced Level (Grades 12–13)',
+                                    selected: _studyLevel == StudyLevel.al,
+                                    onTap: () => _switchLevel(StudyLevel.al),
+                                  );
+                                  if (lc.maxWidth < 330) {
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        olCard,
+                                        const SizedBox(height: 10),
+                                        alCard,
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      Expanded(child: olCard),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: alCard),
+                                    ],
+                                  );
+                                },
                               ),
 
                               if (_studyLevel == StudyLevel.al) ...[
@@ -412,8 +455,11 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
                               const SizedBox(height: 20),
 
                               // Step 4: Subjects Selection
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
                                 children: [
                                   Text(
                                     '${_studyLevel == StudyLevel.al ? '4' : '3'}. Your Study Subjects',
@@ -465,14 +511,17 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
                                             ),
                                             const SizedBox(width: 5),
                                           ],
-                                          Text(
-                                            '${sub.name} (${sub.code})',
-                                            style: EduxText.body(
-                                              fontSize: 12,
-                                              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                                              color: active
-                                                  ? (isDark ? EduxColors.sky300 : EduxColors.sky700)
-                                                  : (isDark ? EduxColors.slate300 : EduxColors.slate700),
+                                          Flexible(
+                                            child: Text(
+                                              '${sub.name} (${sub.code})',
+                                              overflow: TextOverflow.ellipsis,
+                                              style: EduxText.body(
+                                                fontSize: 12,
+                                                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                                                color: active
+                                                    ? (isDark ? EduxColors.sky300 : EduxColors.sky700)
+                                                    : (isDark ? EduxColors.slate300 : EduxColors.slate700),
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -481,6 +530,239 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
                                   );
                                 }).toList(),
                               ),
+
+                              const SizedBox(height: 20),
+
+                              // Step 4 / 5: Play Store Terms, Regulations & Data Policy
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.verified_user_outlined,
+                                        size: 16,
+                                        color: primary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '${_studyLevel == StudyLevel.al ? '5' : '4'}. Terms & Data Collection Policy',
+                                        style: EduxText.display(
+                                          fontSize: 14,
+                                          color: isDark ? EduxColors.slate100 : EduxColors.slate800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () => setState(() => _showFullPolicy = !_showFullPolicy),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            _showFullPolicy ? 'Hide Details' : 'Read Full Policy',
+                                            style: EduxText.body(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 2),
+                                          Icon(
+                                            _showFullPolicy
+                                                ? Icons.keyboard_arrow_up_rounded
+                                                : Icons.keyboard_arrow_down_rounded,
+                                            size: 16,
+                                            color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  color: isDark
+                                      ? EduxColors.slate950.withOpacity(0.65)
+                                      : EduxColors.sky50.withOpacity(0.9),
+                                  border: Border.all(
+                                    color: isDark ? Colors.white.withOpacity(0.12) : EduxColors.sky200,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Review every category of data Do at it collects and our community rules (Policy v$currentTermsVersion):',
+                                      style: EduxText.body(
+                                        fontSize: 12,
+                                        height: 1.45,
+                                        color: isDark ? EduxColors.slate300 : EduxColors.slate700,
+                                      ),
+                                    ),
+                                    if (_showFullPolicy) ...[
+                                      const SizedBox(height: 10),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(maxHeight: 210),
+                                        child: Scrollbar(
+                                          child: SingleChildScrollView(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                for (final item in termsDataDisclosures)
+                                                  Container(
+                                                    margin: const EdgeInsets.only(bottom: 8),
+                                                    padding: const EdgeInsets.all(10),
+                                                    decoration: BoxDecoration(
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      color: isDark
+                                                          ? EduxColors.slate900.withOpacity(0.85)
+                                                          : Colors.white,
+                                                      border: Border.all(
+                                                        color: isDark
+                                                            ? Colors.white.withOpacity(0.08)
+                                                            : EduxColors.sky200.withOpacity(0.8),
+                                                      ),
+                                                    ),
+                                                    child: Column(
+                                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                                      children: [
+                                                        Text(
+                                                          item.title,
+                                                          style: EduxText.display(
+                                                            fontSize: 12.5,
+                                                            color: isDark ? Colors.white : EduxColors.slate900,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(height: 3),
+                                                        Text(
+                                                          'Collected: ${item.dataCollected}',
+                                                          style: EduxText.body(
+                                                            fontSize: 11.5,
+                                                            fontWeight: FontWeight.w600,
+                                                            color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(height: 2),
+                                                        Text(
+                                                          item.purpose,
+                                                          style: EduxText.body(
+                                                            fontSize: 11,
+                                                            height: 1.4,
+                                                            color: isDark ? EduxColors.slate400 : EduxColors.slate600,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                Container(
+                                                  padding: const EdgeInsets.all(10),
+                                                  decoration: BoxDecoration(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    color: isDark
+                                                        ? EduxColors.slate900.withOpacity(0.85)
+                                                        : Colors.white,
+                                                    border: Border.all(
+                                                      color: isDark
+                                                          ? Colors.white.withOpacity(0.08)
+                                                          : EduxColors.sky200.withOpacity(0.8),
+                                                    ),
+                                                  ),
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        'Terms & Community Regulations',
+                                                        style: EduxText.display(
+                                                          fontSize: 12.5,
+                                                          color: isDark ? Colors.white : EduxColors.slate900,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      for (final rule in termsRegulationsRules)
+                                                        Padding(
+                                                          padding: const EdgeInsets.only(bottom: 3),
+                                                          child: Text(
+                                                            '• $rule',
+                                                            style: EduxText.body(
+                                                              fontSize: 11,
+                                                              height: 1.4,
+                                                              color: isDark ? EduxColors.slate300 : EduxColors.slate700,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () => setState(() {
+                                        _termsAccepted = !_termsAccepted;
+                                        if (_termsAccepted) _error = '';
+                                      }),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(12),
+                                          color: isDark ? EduxColors.slate900.withOpacity(0.9) : Colors.white,
+                                          border: Border.all(
+                                            width: _termsAccepted ? 1.5 : 1,
+                                            color: _termsAccepted
+                                                ? primary
+                                                : (isDark ? Colors.white.withOpacity(0.14) : EduxColors.sky200),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            SizedBox(
+                                              width: 24,
+                                              height: 24,
+                                              child: Checkbox(
+                                                value: _termsAccepted,
+                                                onChanged: (v) => setState(() {
+                                                  _termsAccepted = v == true;
+                                                  if (_termsAccepted) _error = '';
+                                                }),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                'I have read and agree to the Terms, Regulations & Data Collection Policy, and consent to Do at it storing the account, study & uploaded data listed above.',
+                                                style: EduxText.body(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.4,
+                                                  color: isDark ? EduxColors.slate100 : EduxColors.slate800,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -488,7 +770,12 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
 
                       // Footer CTA
                       Container(
-                        padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+                        padding: EdgeInsets.fromLTRB(
+                          modalPad,
+                          14,
+                          modalPad,
+                          compact ? 14 : 18,
+                        ),
                         decoration: BoxDecoration(
                           border: Border(
                             top: BorderSide(
@@ -496,17 +783,21 @@ class _StudentOnboardingModalState extends State<StudentOnboardingModal> {
                             ),
                           ),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            EduxPrimaryButton(
-                              onPressed: _saving ? null : _submit,
-                              loading: _saving,
-                              icon: Icons.check_rounded,
-                              label: _saving ? 'Saving Workspace...' : 'Save & Enter Workspace',
-                              height: 48,
-                            ),
-                          ],
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            children: [
+                              EduxPrimaryButton(
+                                onPressed: _saving ? null : _submit,
+                                loading: _saving,
+                                fullWidth: compact,
+                                icon: Icons.check_rounded,
+                                label: _saving ? 'Saving Workspace...' : 'Save & Enter Workspace',
+                                height: 48,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../data/legal_policy.dart';
 import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../utils/presence.dart';
@@ -111,6 +112,7 @@ class EduxFirestoreService {
         'studyLevel': 'al',
         'selectedSubjects': <String>[],
         'onboardingCompleted': false,
+        'termsAccepted': false,
         'stream': seedUserProfile.stream,
         'bio': seedUserProfile.bio,
         'totalStudyMinutes': 0,
@@ -125,20 +127,7 @@ class EduxFirestoreService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      final starters = seedTasks.take(3).toList();
-      for (var i = 0; i < starters.length; i++) {
-        final t = starters[i];
-        final taskRef = _db.collection('tasks').doc(_makeDocId('seed$i'));
-        batch.set(taskRef, {
-          'uid': uid,
-          'text': sanitizeBoundedText(t.text, BlueprintLimits.maxTaskTextLength),
-          'subject': sanitizeBoundedText(t.subject, BlueprintLimits.maxSubjectLength),
-          'priority': t.priority.name,
-          'completed': t.completed,
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      }
+      // New scholar starts with a clean, personal checklist without hardcoded dummy items
 
       batch.set(publicRef, {
         'uid': uid,
@@ -297,6 +286,9 @@ class EduxFirestoreService {
                   : null,
           selectedSubjects: sanitizeSelectedSubjects(d['selectedSubjects']),
           onboardingCompleted: d['onboardingCompleted'] == true,
+          termsAccepted: d['termsAccepted'] == true,
+          termsAcceptedAt: _toNullableIsoString(d['termsAcceptedAt']),
+          termsVersion: sanitizeTermsVersion(d['termsVersion']),
           stream: d['stream']?.toString() ?? 'A/L Physical Science',
           bio: d['bio']?.toString() ?? '',
           totalStudyMinutes: (d['totalStudyMinutes'] is num)
@@ -428,6 +420,7 @@ class EduxFirestoreService {
           createdAt: _toIsoString(d['createdAt']),
           fileType: d['fileType']?.toString() ?? 'PDF Note',
           fileName: d['fileName']?.toString(),
+          fileDataUrl: d['fileDataUrl']?.toString(),
           grade: sanitizeGrade(d['grade']),
           term: sanitizeTerm(d['term']),
         );
@@ -794,7 +787,10 @@ class EduxFirestoreService {
     };
     if (resource.fileName != null && resource.fileName!.isNotEmpty) {
       payload['fileName'] =
-          sanitizeBoundedText(resource.fileName, BlueprintLimits.maxFileNameLength);
+          sanitizeBoundedText(resource.fileName!, BlueprintLimits.maxFileNameLength);
+    }
+    if (resource.fileDataUrl != null && resource.fileDataUrl!.isNotEmpty) {
+      payload['fileDataUrl'] = resource.fileDataUrl;
     }
     await _db.collection('resources').doc(id).set(payload);
   }
@@ -833,6 +829,8 @@ class EduxFirestoreService {
     StudyLevel? studyLevel,
     List<String>? selectedSubjects,
     bool? onboardingCompleted,
+    bool? termsAccepted,
+    String? termsVersion,
   }) async {
     final userPatch = <String, dynamic>{'updatedAt': FieldValue.serverTimestamp()};
     final pubPatch = <String, dynamic>{'updatedAt': FieldValue.serverTimestamp()};
@@ -871,6 +869,12 @@ class EduxFirestoreService {
     }
     if (onboardingCompleted != null) {
       userPatch['onboardingCompleted'] = onboardingCompleted;
+    }
+    if (termsAccepted == true) {
+      userPatch['termsAccepted'] = true;
+      userPatch['termsAcceptedAt'] = FieldValue.serverTimestamp();
+      userPatch['termsVersion'] =
+          sanitizeTermsVersion(termsVersion) ?? currentTermsVersion;
     }
 
     final batch = _db.batch();

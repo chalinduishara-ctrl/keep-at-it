@@ -37,6 +37,17 @@
         "onboardingCompleted": {
           "type": "boolean"
         },
+        "termsAccepted": {
+          "type": "boolean"
+        },
+        "termsAcceptedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "termsVersion": {
+          "type": "string",
+          "maxLength": 24
+        },
         "stream": {
           "type": "string",
           "maxLength": 80
@@ -239,6 +250,10 @@
         "fileName": {
           "type": "string",
           "maxLength": 160
+        },
+        "fileDataUrl": {
+          "type": "string",
+          "maxLength": 250000
         },
         "grade": {
           "type": "number"

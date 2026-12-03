@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { INITIAL_WORKSPACE_STATE } from './data/seedData';
+import { CURRENT_TERMS_VERSION } from './data/legalPolicy';
 import {
   auth,
   deleteCurrentAuthUserWithReauth,
@@ -171,6 +172,7 @@ function buildAuthFallbackWorkspace(user: User, themeMode: ThemeMode): LiveWorks
       studyLevel: 'al',
       selectedSubjects: [],
       onboardingCompleted: false,
+      termsAccepted: false,
       stream: INITIAL_WORKSPACE_STATE.profile.stream,
       bio: INITIAL_WORKSPACE_STATE.profile.bio,
       totalStudyMinutes: 0,
@@ -598,11 +600,7 @@ export default function App() {
   }, [authUser, expandedPostIds]);
 
   const mergedResources = useMemo(() => {
-    const seenIds = new Set(liveResources.map((r) => r.id));
-    return [
-      ...liveResources,
-      ...INITIAL_WORKSPACE_STATE.resources.filter((seed) => !seenIds.has(seed.id)),
-    ];
+    return liveResources;
   }, [liveResources]);
 
   const effectivePeers = useMemo(() => {
@@ -1055,6 +1053,7 @@ export default function App() {
     studyLevel: StudyLevel;
     stream: string;
     selectedSubjects: string[];
+    termsAccepted: boolean;
   }) => {
     if (!authUser) return;
     await updateProfileInDb(authUser.uid, {
@@ -1063,6 +1062,8 @@ export default function App() {
       stream: payload.stream,
       selectedSubjects: payload.selectedSubjects,
       onboardingCompleted: true,
+      termsAccepted: payload.termsAccepted,
+      termsVersion: CURRENT_TERMS_VERSION,
     });
     setStudiesInitialLevel(payload.studyLevel);
     setUserWorkspace((prev) => ({
@@ -1074,6 +1075,8 @@ export default function App() {
         stream: payload.stream,
         selectedSubjects: payload.selectedSubjects,
         onboardingCompleted: true,
+        termsAccepted: payload.termsAccepted,
+        termsVersion: CURRENT_TERMS_VERSION,
       },
     }));
   };
@@ -1146,7 +1149,7 @@ export default function App() {
             backgroundSize: '28px 28px',
           }}
         />
-        <div className="relative z-10 glass-surface-strong rounded-3xl p-6 sm:p-10 shadow-2xl max-w-lg w-full">
+        <div className="relative z-10 glass-surface-strong rounded-3xl p-4 sm:p-10 shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto custom-scrollbar">
           <BookAssemblyAnimation
             variant="loader"
             themeMode={effectiveThemeMode}
@@ -1185,7 +1188,7 @@ export default function App() {
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="h-screen h-[100dvh] max-h-screen overflow-hidden flex flex-col relative text-slate-900 dark:text-slate-100 transition-colors duration-200"
+      className="h-screen h-[100dvh] max-h-[100dvh] w-full max-w-full overflow-hidden flex flex-col relative text-slate-900 dark:text-slate-100 transition-colors duration-200"
     >
       {/* Adaptive Daylight / Midnight Background with Live 3D Animated Open Book */}
       <LiveAnimatedBook
@@ -1195,9 +1198,9 @@ export default function App() {
 
       {/* Persistent Do at it Top Bar (Shown on all views with safe camera-cutout clearance) */}
       <header className="shrink-0 z-30 pt-safe glass-surface border-x-0 border-t-0 transform-gpu">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
+        <div className="max-w-[1400px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Zone 1: Single-element brand wordmark */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => handleNavigate('edux')}
@@ -1207,8 +1210,8 @@ export default function App() {
             </button>
           </div>
 
-          {/* Zone 2: 5 concise single-line nav links */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium">
+          {/* Zone 2: 5 concise single-line nav links (desktop lg+; <lg uses the persistent bottom bar) */}
+          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-5 xl:gap-6 text-sm font-medium min-w-0">
             {([
               { id: 'edux', label: 'Workspace' },
               { id: 'studies', label: 'Studies' },
@@ -1235,16 +1238,16 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Quick Find + theme switcher + sign out + primary CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Find tools, subjects, and notes"
               title="Find tools & notes (Ctrl+K)"
-              className="min-h-[40px] px-3 rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-w-[40px] min-h-[40px] px-2.5 sm:px-3 rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Search className="w-4 h-4 shrink-0" />
-              <span>Find</span>
+              <span className="hidden min-[380px]:inline">Find</span>
             </button>
             <button
               type="button"
@@ -1267,7 +1270,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleNavigate('timer')}
-              className="hidden sm:inline-flex min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap shrink-0 items-center shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap shrink-0 items-center shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 transition-colors cursor-pointer"
             >
               Focus Timer
             </button>
@@ -1418,8 +1421,8 @@ export default function App() {
             tabIndex={0}
             className={`flex-1 w-full min-w-0 h-full focus:outline-none ${
               activeTab === 'messages'
-                ? 'overflow-hidden flex flex-col py-2.5 sm:py-4 pb-20 lg:pb-5'
-                : 'overflow-y-auto overscroll-contain custom-scrollbar py-3.5 sm:py-5 pb-24 lg:pb-8 space-y-4'
+                ? 'overflow-hidden flex flex-col py-2 sm:py-4 pb-[74px] lg:pb-5'
+                : 'overflow-y-auto overscroll-contain custom-scrollbar py-3 sm:py-5 pb-24 lg:pb-8 space-y-4'
             }`}
           >
           {actionError && (
@@ -1616,7 +1619,7 @@ export default function App() {
       {/* 5-Slot Thumb-Friendly Mobile & Tablet Bottom Navigation (visible whenever desktop sidebar is hidden) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 min-h-[64px] pb-safe glass-surface-strong border-x-0 border-b-0 px-1.5 grid grid-cols-5 items-center gap-1"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 min-h-[60px] sm:min-h-[64px] pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 glass-surface-strong border-x-0 border-b-0 px-1 sm:px-2 grid grid-cols-5 items-center gap-0.5 sm:gap-1"
       >
         {MOBILE_PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
@@ -1629,7 +1632,7 @@ export default function App() {
                 setDrawerOpen(false);
                 handleNavigate(item.id);
               }}
-              className={`min-h-[48px] px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[46px] sm:min-h-[48px] min-w-0 px-0.5 sm:px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] min-[380px]:text-[11px] font-semibold transition-colors cursor-pointer ${
                 active
                   ? 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/30'
                   : 'text-slate-500 dark:text-slate-400 border border-transparent hover:text-sky-700 dark:hover:text-sky-300'
@@ -1645,7 +1648,7 @@ export default function App() {
           type="button"
           onClick={() => setDrawerOpen((prev) => !prev)}
           aria-expanded={drawerOpen}
-          className={`min-h-[48px] px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+          className={`min-h-[46px] sm:min-h-[48px] min-w-0 px-0.5 sm:px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] min-[380px]:text-[11px] font-semibold transition-colors cursor-pointer ${
             drawerOpen || SECONDARY_TABS.has(activeTab)
               ? 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/30'
               : 'text-slate-500 dark:text-slate-400 border border-transparent hover:text-sky-700 dark:hover:text-sky-300'
@@ -1671,8 +1674,8 @@ export default function App() {
         onSignOut={() => void handleSignOut()}
       />
 
-      {/* First-Time Student Onboarding Modal (Age, O/L vs A/L, Stream & Subjects) */}
-      {workspaceSynced && !userWorkspace.profile.onboardingCompleted && (
+      {/* First-Time Student Onboarding Modal (Age, O/L vs A/L, Stream, Subjects & Play Store Consent) */}
+      {workspaceSynced && (!userWorkspace.profile.onboardingCompleted || !userWorkspace.profile.termsAccepted) && (
         <StudentOnboardingModal
           profile={userWorkspace.profile}
           onComplete={handleCompleteOnboarding}

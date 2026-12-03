@@ -132,7 +132,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Stats Row */}
-        <div className="mt-8 pt-6 border-t border-slate-200/70 dark:border-slate-700/60 grid grid-cols-2 sm:grid-cols-4 gap-6">
+        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-200/70 dark:border-slate-700/60 grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">Study Minutes</p>
             <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
@@ -163,7 +163,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Two-Column Leaderboard & Milestones */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Leaderboard */}
-        <section className="lg:col-span-7 glass-surface rounded-3xl p-6 space-y-5">
+        <section className="lg:col-span-7 glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-5">
           <div className="flex items-center justify-between pb-4 border-b border-slate-200/70 dark:border-slate-700/60">
             <div className="flex items-center gap-2.5">
               <Trophy className="w-5 h-5 text-amber-600 dark:text-amber-400" />
@@ -217,7 +217,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </section>
 
         {/* Study Gallery & Next Milestone */}
-        <section className="lg:col-span-5 glass-surface rounded-3xl p-6 space-y-6">
+        <section className="lg:col-span-5 glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-6">
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Award className="w-4 h-4 text-sky-600 dark:text-sky-400" />
@@ -249,7 +249,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
               {profile.gallery.map((item) => (
                 <div
                   key={item.id}
@@ -304,15 +304,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Edit Profile Modal */}
       {editing && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <form onSubmit={handleSaveProfile} className="glass-surface-strong w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+          <form onSubmit={handleSaveProfile} className="glass-surface-strong w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto custom-scrollbar">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Edit Scholar Profile</h3>
               <button type="button" onClick={() => setEditing(false)} aria-label="Close" className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-3">
+              <div className="min-[380px]:col-span-2">
                 <label htmlFor="prof-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name</label>
                 <input
                   id="prof-name"
@@ -393,7 +393,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Your {levelInput.toUpperCase()} Subjects
               </span>
-              <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto custom-scrollbar">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto custom-scrollbar">
                 {(levelInput === 'ol' ? OL_SUBJECTS : AL_SUBJECTS).map((sub) => {
                   const picked = subjectsInput.includes(sub.id);
                   return (
@@ -439,7 +439,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Add Gallery Snapshot Modal */}
       {showAddGallery && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={handleCreateGallery} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-4">
+          <form onSubmit={handleCreateGallery} className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Add Study Snapshot</h3>
               <button type="button" onClick={() => setShowAddGallery(false)} aria-label="Close" className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
@@ -500,7 +500,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               }
             }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-4 border border-rose-200/80 dark:border-rose-500/30"
+            className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl p-5 sm:p-6 space-y-4 border border-rose-200/80 dark:border-rose-500/30"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">

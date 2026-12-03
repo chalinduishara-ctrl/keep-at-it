@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../utils/study_progress_analytics.dart';
 import '../widgets/edux_ui.dart';
 import '../widgets/smart_timetable_wizard_dialog.dart';
@@ -169,28 +170,40 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: roomCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Room or Notes',
-                        hintText: 'Hall A / Online',
-                      ),
+              LayoutBuilder(
+                builder: (context, c) {
+                  final roomField = TextField(
+                    controller: roomCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Room or Notes',
+                      hintText: 'Hall A / Online',
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: timeCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Display Time',
-                        hintText: '08:00',
-                      ),
+                  );
+                  final timeField = TextField(
+                    controller: timeCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Display Time',
+                      hintText: '08:00',
                     ),
-                  ),
-                ],
+                  );
+                  if (c.maxWidth < 340) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        roomField,
+                        const SizedBox(height: 10),
+                        timeField,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: roomField),
+                      const SizedBox(width: 10),
+                      Expanded(child: timeField),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 14),
               Text(
@@ -325,23 +338,29 @@ class _TimetableScreenState extends State<TimetableScreen> {
       subtitle: 'Removes all scheduled slots so you can rebuild from scratch.',
       icon: Icons.delete_sweep_rounded,
       maxWidth: 420,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          EduxSecondaryButton(
-            label: 'Cancel',
-            onPressed: () => Navigator.of(context).pop(),
+      child: Builder(
+        builder: (dCtx) => SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              EduxSecondaryButton(
+                label: 'Cancel',
+                onPressed: () => Navigator.of(dCtx).pop(),
+              ),
+              EduxPrimaryButton(
+                label: 'Clear All',
+                icon: Icons.delete_outline_rounded,
+                onPressed: () {
+                  replaceFn(const {});
+                  Navigator.of(dCtx).pop();
+                },
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          EduxPrimaryButton(
-            label: 'Clear All',
-            icon: Icons.delete_outline_rounded,
-            onPressed: () {
-              replaceFn(const {});
-              Navigator.of(context).pop();
-            },
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -349,13 +368,14 @@ class _TimetableScreenState extends State<TimetableScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
     final studyHoursCount = widget.timetable.values
         .where((s) => s.subject.trim().isNotEmpty && !isRoutineOrBreakSlot(s))
         .length;
 
     return GlassSurface(
       borderRadius: 24,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(EduxResponsive.cardPadding(screenW)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -450,14 +470,17 @@ class _TimetableScreenState extends State<TimetableScreen> {
                                             : EduxColors.sky200),
                                   ),
                                 ),
-                                child: Text(
-                                  d,
-                                  style: EduxText.mono(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    color: active
-                                        ? (isDark ? EduxColors.slate950 : Colors.white)
-                                        : (isDark ? EduxColors.slate200 : EduxColors.slate700),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    d,
+                                    style: EduxText.mono(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: active
+                                          ? (isDark ? EduxColors.slate950 : Colors.white)
+                                          : (isDark ? EduxColors.slate200 : EduxColors.slate700),
+                                    ),
                                   ),
                                 ),
                               ),

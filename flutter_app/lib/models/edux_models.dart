@@ -55,6 +55,9 @@ class UserProfile {
   final StudyLevel? studyLevel;
   final List<String> selectedSubjects;
   final bool onboardingCompleted;
+  final bool termsAccepted;
+  final String? termsAcceptedAt;
+  final String? termsVersion;
   final String stream;
   final String bio;
   final int totalStudyMinutes;
@@ -76,6 +79,9 @@ class UserProfile {
     this.studyLevel,
     this.selectedSubjects = const [],
     this.onboardingCompleted = false,
+    this.termsAccepted = false,
+    this.termsAcceptedAt,
+    this.termsVersion,
     required this.stream,
     required this.bio,
     required this.totalStudyMinutes,
@@ -98,6 +104,9 @@ class UserProfile {
     StudyLevel? studyLevel,
     List<String>? selectedSubjects,
     bool? onboardingCompleted,
+    bool? termsAccepted,
+    String? termsAcceptedAt,
+    String? termsVersion,
     String? stream,
     String? bio,
     int? totalStudyMinutes,
@@ -120,6 +129,9 @@ class UserProfile {
       studyLevel: studyLevel ?? this.studyLevel,
       selectedSubjects: selectedSubjects ?? this.selectedSubjects,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      termsAccepted: termsAccepted ?? this.termsAccepted,
+      termsAcceptedAt: termsAcceptedAt ?? this.termsAcceptedAt,
+      termsVersion: termsVersion ?? this.termsVersion,
       stream: stream ?? this.stream,
       bio: bio ?? this.bio,
       totalStudyMinutes: totalStudyMinutes ?? this.totalStudyMinutes,
@@ -211,6 +223,7 @@ class StudyResource {
   final String createdAt;
   final String fileType; // 'PDF Note' | 'Past Paper' | 'Term Test' | 'Formula Sheet' | 'Uploaded File'
   final String? fileName;
+  final String? fileDataUrl;
   final int? grade; // 6–13 for Term Tests
   final int? term; // 1–3 for Term Tests
 
@@ -228,6 +241,7 @@ class StudyResource {
     required this.createdAt,
     required this.fileType,
     this.fileName,
+    this.fileDataUrl,
     this.grade,
     this.term,
   });

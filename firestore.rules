@@ -67,6 +67,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'displayName', 'email', 'photoURL',
           'age', 'studyLevel', 'selectedSubjects', 'onboardingCompleted',
+          'termsAccepted', 'termsAcceptedAt', 'termsVersion',
           'stream', 'bio',
           'totalStudyMinutes', 'sessionsCompleted', 'streakDays',
           'following', 'gallery', 'timetable', 'bookmarks', 'settings',
@@ -81,6 +82,9 @@ service cloud.firestore {
         (!('studyLevel' in data) || data.studyLevel in ['ol', 'al']) &&
         (!('selectedSubjects' in data) || (data.selectedSubjects is list && data.selectedSubjects.size() <= 15 && (data.selectedSubjects.size() == 0 || data.selectedSubjects[0] is string))) &&
         (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+        (!('termsAccepted' in data) || data.termsAccepted is bool) &&
+        (!('termsAcceptedAt' in data) || data.termsAcceptedAt is timestamp) &&
+        (!('termsVersion' in data) || isValidString(data.termsVersion, 1, 24)) &&
         isValidString(data.stream, 1, 80) &&
         (!('bio' in data) || isValidString(data.bio, 0, 400)) &&
         isValidNonNegativeInt(data.totalStudyMinutes, 1000000) &&
@@ -265,7 +269,8 @@ service cloud.firestore {
         isValidUserWorkspace(incoming()) &&
         incoming().uid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (!('termsAcceptedAt' in incoming()) || incoming().termsAcceptedAt == request.time);
       allow update: if isValidId(uid) &&
         isVerifiedUser() &&
         isValidUserWorkspace(incoming()) &&
@@ -274,8 +279,12 @@ service cloud.firestore {
         incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
+        (!('termsAccepted' in incoming().diff(existing()).affectedKeys()) || incoming().termsAccepted == true) &&
+        (!('termsAcceptedAt' in incoming().diff(existing()).affectedKeys()) ||
+          (incoming().termsAccepted == true && incoming().termsAcceptedAt == request.time)) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName', 'photoURL', 'age', 'studyLevel', 'selectedSubjects', 'onboardingCompleted',
+          'termsAccepted', 'termsAcceptedAt', 'termsVersion',
           'stream', 'bio',
           'totalStudyMinutes', 'sessionsCompleted', 'streakDays',
           'following', 'gallery', 'timetable', 'bookmarks', 'settings',

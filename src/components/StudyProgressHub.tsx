@@ -150,7 +150,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
       </div>
 
       {/* Key Footprint Metric Row (Clean Hairline Surfaces, Tabular Numerals) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         <div className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10">
           <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -324,7 +324,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
           {/* Interactive SVG Column Chart */}
           <div className="w-full pt-1">
             <div
-              className="grid grid-cols-7 gap-1.5 sm:gap-2.5 items-end h-32 sm:h-36 pt-3"
+              className="grid grid-cols-7 gap-1 sm:gap-2.5 items-end h-32 sm:h-36 pt-3"
               role="group"
               aria-label="Weekly study rhythm chart"
             >

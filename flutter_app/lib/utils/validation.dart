@@ -34,6 +34,7 @@ class BlueprintLimits {
   static const int maxTerm = 3;
   static const int maxLocationLabelLength = 60;
   static const int maxSelectedSubjects = 15;
+  static const int maxTermsVersionLength = 24;
 }
 
 const List<String> adminEmails = ['chalinduishara@gmail.com'];
@@ -172,6 +173,15 @@ double? sanitizeCoordinate(
 
 String? sanitizeLocationLabel(String? raw) {
   final clean = sanitizeBoundedText(raw, BlueprintLimits.maxLocationLabelLength);
+  return clean.isNotEmpty ? clean : null;
+}
+
+String? sanitizeTermsVersion(dynamic raw) {
+  if (raw == null) return null;
+  final clean = sanitizeBoundedText(
+    raw.toString(),
+    BlueprintLimits.maxTermsVersionLength,
+  );
   return clean.isNotEmpty ? clean : null;
 }
 

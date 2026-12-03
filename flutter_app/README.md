@@ -11,6 +11,13 @@ Full Flutter port of the **Do at it** Smart Study & Scholar Workspace (`keep-ati
    flutter pub get
    ```
    - Ensure the generated app display name is **`Do at it`** (`android:label="Do at it"` in `android/app/src/main/AndroidManifest.xml`, and `CFBundleDisplayName` / `CFBundleName` set to `Do at it` in `ios/Runner/Info.plist`).
+   - Add storage permissions for in-app PDF & study note downloads in `android/app/src/main/AndroidManifest.xml` (inside `<manifest>`):
+     ```xml
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+     ```
+     (Do NOT add `MANAGE_EXTERNAL_STORAGE`; Android 13+ uses scoped storage automatically without triggering Google Play sensitive-permission rejections.)
 3. Configure native Firebase & Google Sign-In:
    - Run `flutterfire configure --project=keep-atit` (or add `google-services.json` under `android/app/` and `GoogleService-Info.plist` under `ios/Runner/`).
    - For Android Google Sign-In, register your debug/release SHA-1 fingerprint in Firebase Console → Project Settings → Your Apps (`keep-atit`).

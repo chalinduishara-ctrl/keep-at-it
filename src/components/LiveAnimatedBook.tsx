@@ -146,7 +146,7 @@ export const LiveAnimatedBook: React.FC<LiveAnimatedBookProps> = ({
 
       {/* Live 3D Animated Open Book Stage */}
       <div className="book-stage absolute inset-0 flex items-center justify-center md:justify-end md:pr-[7vw] pt-10">
-        <div className="book-assembly relative w-[330px] h-[230px] sm:w-[460px] sm:h-[310px] lg:w-[620px] lg:h-[410px] select-none opacity-95">
+        <div className="book-assembly relative w-[min(90vw,330px)] h-[215px] sm:w-[460px] sm:h-[310px] lg:w-[620px] lg:h-[410px] select-none opacity-95">
           {/* Studio Ground Shadow breathing with hover height */}
           <div
             className="book-ground-shadow absolute -bottom-9 left-1/2 w-[92%] h-14 rounded-full blur-2xl"

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/legal_policy.dart';
 import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../services/api_client.dart';
@@ -105,13 +106,7 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
         profile.email.isNotEmpty ? profile.email : _authUser?.email,
       );
 
-  List<StudyResource> get mergedResources {
-    final seenIds = _liveResources.map((r) => r.id).toSet();
-    return [
-      ..._liveResources,
-      ...seedResources.where((s) => !seenIds.contains(s.id)),
-    ];
-  }
+  List<StudyResource> get mergedResources => _liveResources;
 
   List<ChatThread> get enrichedChats {
     final peerById = {for (final p in peers) p.uid: p};
@@ -1072,6 +1067,7 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
     required StudyLevel studyLevel,
     required String stream,
     required List<String> selectedSubjects,
+    required bool termsAccepted,
   }) async {
     final user = _authUser;
     if (user == null) return;
@@ -1082,6 +1078,8 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
       stream: stream,
       selectedSubjects: selectedSubjects,
       onboardingCompleted: true,
+      termsAccepted: termsAccepted,
+      termsVersion: currentTermsVersion,
     );
     _studiesInitialLevel = studyLevel;
     _userWorkspace = _userWorkspace.copyWith(
@@ -1091,6 +1089,8 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
         stream: stream,
         selectedSubjects: selectedSubjects,
         onboardingCompleted: true,
+        termsAccepted: termsAccepted,
+        termsVersion: currentTermsVersion,
       ),
     );
     notifyListeners();

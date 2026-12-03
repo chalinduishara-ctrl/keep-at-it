@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/edux_models.dart';
 import '../state/edux_controller.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../widgets/live_animated_book.dart';
 import '../widgets/quick_tools_drawer.dart';
 import 'academic_library_screen.dart';
@@ -317,10 +318,14 @@ class _AppShellState extends State<AppShell> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mq = MediaQuery.of(context);
     final width = mq.size.width;
+    final height = mq.size.height;
     final topPad = mq.padding.top > mq.viewPadding.top ? mq.padding.top : mq.viewPadding.top;
     final bottomPad = mq.padding.bottom;
-    final isDesktop = width >= 960;
-    final isTabletUp = width >= 720;
+    final isDesktop = EduxResponsive.isDesktop(width);
+    final isCompactPhone = EduxResponsive.isCompactPhone(width);
+    final isShort = EduxResponsive.isShortHeight(height);
+    final hPad = EduxResponsive.pageHorizontalPadding(width);
+    final topBarVert = isShort ? 4.0 : 8.0;
 
     final sidebarGroups = <_SidebarGroup>[
       _baseGroups[0],
@@ -359,7 +364,7 @@ class _AppShellState extends State<AppShell> {
                         : EduxColors.sky200.withOpacity(0.80),
                   ),
                 ),
-                padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 8),
+                padding: EdgeInsets.fromLTRB(hPad, topPad + topBarVert, hPad, topBarVert),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1400),
@@ -395,8 +400,8 @@ class _AppShellState extends State<AppShell> {
 
                           const Spacer(),
 
-                          // Zone 2: 5 concise top nav links on tablet/desktop
-                          if (isTabletUp) ...[
+                          // Zone 2: 5 concise top nav links on desktop
+                          if (isDesktop) ...[
                             for (final link in const [
                               (NavTab.edux, 'Workspace'),
                               (NavTab.studies, 'Studies'),
@@ -405,7 +410,9 @@ class _AppShellState extends State<AppShell> {
                               (NavTab.profile, 'Profile'),
                             ])
                               Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: width >= 1120 ? 10 : 7,
+                                ),
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: () => _navigate(link.$1),
@@ -424,7 +431,7 @@ class _AppShellState extends State<AppShell> {
                                     child: Text(
                                       link.$2,
                                       style: EduxText.body(
-                                        fontSize: 13.5,
+                                        fontSize: width >= 1120 ? 13.5 : 12.5,
                                         fontWeight: c.activeTab == link.$1
                                             ? FontWeight.w700
                                             : FontWeight.w500,
@@ -444,6 +451,7 @@ class _AppShellState extends State<AppShell> {
                             icon: Icons.search_rounded,
                             label: 'Find',
                             isDark: isDark,
+                            compact: isCompactPhone,
                             onTap: _openQuickToolsDrawer,
                           ),
                           const SizedBox(width: 6),
@@ -495,7 +503,7 @@ class _AppShellState extends State<AppShell> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1400),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: EdgeInsets.symmetric(horizontal: hPad),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -870,7 +878,12 @@ class _AppShellState extends State<AppShell> {
                           : EduxColors.sky200.withOpacity(0.85),
                     ),
                   ),
-                  padding: EdgeInsets.fromLTRB(8, 6, 8, bottomPad + 6),
+                  padding: EdgeInsets.fromLTRB(
+                    8,
+                    isShort ? 3 : 6,
+                    8,
+                    bottomPad + (isShort ? 3 : 6),
+                  ),
                   child: Row(
                     children: [
                       for (final nav in const [
@@ -903,8 +916,8 @@ class _AppShellState extends State<AppShell> {
             ],
           ),
 
-          // First-time Student Onboarding Modal
-          if (c.workspaceSynced && !c.profile.onboardingCompleted)
+          // First-time Student Onboarding & Play Store Consent Modal
+          if (c.workspaceSynced && (!c.profile.onboardingCompleted || !c.profile.termsAccepted))
             Positioned.fill(
               child: StudentOnboardingModal(
                 displayName: c.profile.displayName,
@@ -912,6 +925,7 @@ class _AppShellState extends State<AppShell> {
                 initialLevel: c.profile.studyLevel,
                 initialStream: c.profile.stream,
                 initialSubjects: c.profile.selectedSubjects,
+                initialTermsAccepted: c.profile.termsAccepted,
                 onComplete: c.completeOnboarding,
               ),
             ),
@@ -925,52 +939,61 @@ class _HeaderActionChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool isDark;
+  final bool compact;
   final VoidCallback onTap;
 
   const _HeaderActionChip({
     required this.icon,
     required this.label,
     required this.isDark,
+    this.compact = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(11),
-      onTap: onTap,
-      child: Container(
-        height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(11),
-          color: isDark
-              ? EduxColors.slate900.withOpacity(0.75)
-              : Colors.white.withOpacity(0.92),
-          border: Border.all(
+    return Tooltip(
+      message: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: onTap,
+        child: Container(
+          height: 38,
+          width: compact ? 38 : null,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
             color: isDark
-                ? Colors.white.withOpacity(0.14)
-                : EduxColors.sky200.withOpacity(0.95),
+                ? EduxColors.slate900.withOpacity(0.75)
+                : Colors.white.withOpacity(0.92),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withOpacity(0.14)
+                  : EduxColors.sky200.withOpacity(0.95),
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: isDark ? EduxColors.sky300 : EduxColors.sky700,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: EduxText.body(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: isDark ? EduxColors.slate100 : EduxColors.slate800,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: isDark ? EduxColors.sky300 : EduxColors.sky700,
               ),
-            ),
-          ],
+              if (!compact) ...[
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: EduxText.body(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? EduxColors.slate100 : EduxColors.slate800,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

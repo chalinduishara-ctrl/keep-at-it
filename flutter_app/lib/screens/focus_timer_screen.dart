@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../utils/study_stats.dart';
 import '../widgets/edux_ui.dart';
 
@@ -171,6 +172,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mq = MediaQuery.sizeOf(context);
     final totalSec = _presetMinutes * 60;
     final progress = totalSec > 0 ? ((totalSec - _secondsLeft) / totalSec).clamp(0.0, 1.0) : 0.0;
     final formatted = formatTimerSeconds(_secondsLeft);
@@ -178,7 +180,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen> {
 
     return GlassSurface(
       borderRadius: 28,
-      padding: const EdgeInsets.all(22),
+      padding: EdgeInsets.all(EduxResponsive.cardPadding(mq.width)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -279,61 +281,83 @@ class _FocusTimerScreenState extends State<FocusTimerScreen> {
 
           // Circular Progress Ring with Luminous Halo
           Center(
-            child: Container(
-              width: 248,
-              height: 248,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    ringAccent.withOpacity(isDark ? 0.14 : 0.08),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CustomPaint(
-                    size: const Size(236, 236),
-                    painter: _TimerRingPainter(
-                      progress: progress,
-                      trackColor: isDark ? EduxColors.slate800 : EduxColors.sky100,
-                      fillColor: ringAccent,
+            child: LayoutBuilder(
+              builder: (context, ringConstraints) {
+                final maxRing = mq.height < EduxResponsive.shortHeightMax ? 204.0 : 248.0;
+                final ringSize = math.min(
+                  maxRing,
+                  math.max(168.0, ringConstraints.maxWidth * 0.84),
+                );
+                final innerSize = ringSize - 12;
+                final timerFont = ringSize < 210 ? 38.0 : 50.0;
+                return Container(
+                  width: ringSize,
+                  height: ringSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        ringAccent.withOpacity(isDark ? 0.14 : 0.08),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      Text(
-                        _selectedSubject,
-                        style: EduxText.body(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                      CustomPaint(
+                        size: Size(innerSize, innerSize),
+                        painter: _TimerRingPainter(
+                          progress: progress,
+                          trackColor: isDark ? EduxColors.slate800 : EduxColors.sky100,
+                          fillColor: ringAccent,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${formatted.minutes}:${formatted.seconds}',
-                        style: EduxText.mono(
-                          fontSize: 50,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : EduxColors.slate900,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _isRunning ? 'Session in progress' : 'Ready to focus',
-                        style: EduxText.body(
-                          fontSize: 12,
-                          color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _selectedSubject,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: EduxText.body(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${formatted.minutes}:${formatted.seconds}',
+                                style: EduxText.mono(
+                                  fontSize: timerFont,
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark ? Colors.white : EduxColors.slate900,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _isRunning ? 'Session in progress' : 'Ready to focus',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: EduxText.body(
+                                fontSize: 12,
+                                color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
 
@@ -346,16 +370,27 @@ class _FocusTimerScreenState extends State<FocusTimerScreen> {
             spacing: 10,
             runSpacing: 10,
             children: [
-              EduxDropdown<String>(
-                value: _subjectOptions.contains(_selectedSubject)
-                    ? _selectedSubject
-                    : _subjectOptions.first,
-                items: _subjectOptions
-                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedSubject = v);
-                },
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.min(260.0, math.max(180.0, mq.width - 72.0)),
+                ),
+                child: EduxDropdown<String>(
+                  value: _subjectOptions.contains(_selectedSubject)
+                      ? _selectedSubject
+                      : _subjectOptions.first,
+                  isExpanded: true,
+                  items: _subjectOptions
+                      .map(
+                        (s) => DropdownMenuItem(
+                          value: s,
+                          child: Text(s, overflow: TextOverflow.ellipsis),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _selectedSubject = v);
+                  },
+                ),
               ),
               EduxPrimaryButton(
                 onPressed: _toggleRun,
@@ -418,18 +453,24 @@ class _TimerFooterStat extends StatelessWidget {
       children: [
         Text(
           label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: EduxText.body(
             fontSize: 12,
             color: isDark ? EduxColors.slate400 : EduxColors.slate500,
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          value,
-          style: EduxText.mono(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            color: isDark ? Colors.white : EduxColors.slate900,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: EduxText.mono(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: isDark ? Colors.white : EduxColors.slate900,
+            ),
           ),
         ),
       ],

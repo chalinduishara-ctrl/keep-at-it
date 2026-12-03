@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -6,6 +7,7 @@ import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
 import '../utils/location.dart';
+import '../utils/responsive.dart';
 import '../utils/study_stats.dart';
 import '../widgets/edux_ui.dart';
 import '../widgets/scholar_avatar.dart';
@@ -625,58 +627,75 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: EduxDropdown<String>(
-                            value: localLabel,
-                            isExpanded: true,
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('Select study area...'),
-                              ),
-                              ...hubNames.map(
-                                (label) => DropdownMenuItem(value: label, child: Text(label)),
+                    LayoutBuilder(
+                      builder: (context, lc) {
+                        final areaDrop = EduxDropdown<String>(
+                          value: localLabel,
+                          isExpanded: true,
+                          items: [
+                            const DropdownMenuItem(
+                              value: '',
+                              child: Text('Select study area...'),
+                            ),
+                            ...hubNames.map(
+                              (label) => DropdownMenuItem(value: label, child: Text(label)),
+                            ),
+                          ],
+                          onChanged: (val) {
+                            if (val == null || val.isEmpty) return;
+                            final hub = sriLankaStudyHubs.where((h) => h.label == val).firstOrNull;
+                            if (hub == null) return;
+                            setModalState(() {
+                              localLabel = hub.label;
+                              localLat = coarsenCoordinate(hub.lat);
+                              localLng = coarsenCoordinate(hub.lng);
+                            });
+                            widget.onUpdateLocation?.call(
+                              approxLat: coarsenCoordinate(hub.lat),
+                              approxLng: coarsenCoordinate(hub.lng),
+                              locationLabel: hub.label,
+                            );
+                          },
+                        );
+                        final clearBtn = EduxSecondaryButton(
+                          onPressed: () {
+                            setModalState(() {
+                              localLabel = '';
+                              localLat = null;
+                              localLng = null;
+                            });
+                            widget.onUpdateLocation?.call(
+                              approxLat: null,
+                              approxLng: null,
+                              locationLabel: null,
+                            );
+                          },
+                          label: 'Clear',
+                          height: 46,
+                        );
+                        if (localLabel.isNotEmpty && lc.maxWidth < 330) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              areaDrop,
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: clearBtn,
                               ),
                             ],
-                            onChanged: (val) {
-                              if (val == null || val.isEmpty) return;
-                              final hub = sriLankaStudyHubs.where((h) => h.label == val).firstOrNull;
-                              if (hub == null) return;
-                              setModalState(() {
-                                localLabel = hub.label;
-                                localLat = coarsenCoordinate(hub.lat);
-                                localLng = coarsenCoordinate(hub.lng);
-                              });
-                              widget.onUpdateLocation?.call(
-                                approxLat: coarsenCoordinate(hub.lat),
-                                approxLng: coarsenCoordinate(hub.lng),
-                                locationLabel: hub.label,
-                              );
-                            },
-                          ),
-                        ),
-                        if (localLabel.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          EduxSecondaryButton(
-                            onPressed: () {
-                              setModalState(() {
-                                localLabel = '';
-                                localLat = null;
-                                localLng = null;
-                              });
-                              widget.onUpdateLocation?.call(
-                                approxLat: null,
-                                approxLng: null,
-                                locationLabel: null,
-                              );
-                            },
-                            label: 'Clear',
-                            height: 46,
-                          ),
-                        ],
-                      ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: areaDrop),
+                            if (localLabel.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              clearBtn,
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -818,27 +837,42 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: renameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Group Name',
-                      ),
+              LayoutBuilder(
+                builder: (context, lc) {
+                  final nameField = TextField(
+                    controller: renameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Group Name',
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  EduxPrimaryButton(
+                  );
+                  final renameBtn = EduxPrimaryButton(
                     onPressed: () {
                       if (renameCtrl.text.trim().isNotEmpty) {
                         widget.onUpdateGroupName(group.id, renameCtrl.text.trim());
                       }
                     },
                     label: 'Rename',
+                    fullWidth: lc.maxWidth < 310,
                     height: 46,
-                  ),
-                ],
+                  );
+                  if (lc.maxWidth < 310) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        nameField,
+                        const SizedBox(height: 8),
+                        renameBtn,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: nameField),
+                      const SizedBox(width: 8),
+                      renameBtn,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 18),
               Text(
@@ -934,38 +968,45 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                 ),
                 const SizedBox(height: 10),
                 if (confirmDeleteGroup)
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Delete study group & all messages?',
-                          style: EduxText.body(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? EduxColors.rose400 : EduxColors.rose600,
-                          ),
+                      Text(
+                        'Delete study group & all messages?',
+                        style: EduxText.body(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? EduxColors.rose400 : EduxColors.rose600,
                         ),
                       ),
-                      TextButton(
-                        onPressed: () {
-                          widget.onDeleteGroup!(group.id);
-                          Navigator.of(ctx).pop();
-                          setState(() {
-                            _selectedGroupId = null;
-                            _mobileThreadOpen = false;
-                          });
-                        },
-                        child: Text(
-                          'Confirm',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton(
+                            onPressed: () {
+                              widget.onDeleteGroup!(group.id);
+                              Navigator.of(ctx).pop();
+                              setState(() {
+                                _selectedGroupId = null;
+                                _mobileThreadOpen = false;
+                              });
+                            },
+                            child: Text(
+                              'Confirm',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => setModalState(() => confirmDeleteGroup = false),
-                        child: const Text('Cancel'),
+                          TextButton(
+                            onPressed: () => setModalState(() => confirmDeleteGroup = false),
+                            child: const Text('Cancel'),
+                          ),
+                        ],
                       ),
                     ],
                   )
@@ -1044,8 +1085,10 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                 ),
               ),
               const SizedBox(height: 22),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
                 children: [
                   EduxSecondaryButton(
                     onPressed: () => setModalState(() => muted = !muted),
@@ -1053,7 +1096,6 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                     label: muted ? 'Muted' : 'Mic On',
                     height: 44,
                   ),
-                  const SizedBox(width: 12),
                   FilledButton.icon(
                     onPressed: () {
                       callTimer?.cancel();
@@ -1088,8 +1130,16 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primary = Theme.of(context).colorScheme.primary;
-    final screenH = MediaQuery.sizeOf(context).height;
-    final hubHeight = (screenH - 140).clamp(440.0, 760.0);
+    final mq = MediaQuery.sizeOf(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final compact = EduxResponsive.isCompactPhone(mq.width);
+    final ultraNarrow = EduxResponsive.isUltraNarrow(mq.width);
+    final double minHubHeight = math.min<double>(
+      300.0,
+      math.max<double>(220.0, mq.height - bottomInset - 96.0),
+    );
+    final double availH = mq.height - bottomInset - (compact ? 116.0 : 140.0);
+    final double hubHeight = availH.clamp(minHubHeight, 760.0).toDouble();
 
     final q = _searchCtrl.text.trim().toLowerCase();
     final filteredChats = widget.chats.where((c) {
@@ -1144,46 +1194,61 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _searchCtrl,
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  hintText: _isGroupsTab
-                                      ? 'Search study groups...'
-                                      : 'Search scholars, streams or towns...',
-                                  prefixIcon: const Icon(Icons.search_rounded, size: 17),
-                                  suffixIcon: q.isNotEmpty
-                                      ? IconButton(
-                                          onPressed: () {
-                                            _searchCtrl.clear();
-                                            setState(() {});
-                                          },
-                                          icon: const Icon(Icons.close_rounded, size: 16),
-                                        )
-                                      : null,
-                                  isDense: true,
-                                ),
+                        LayoutBuilder(
+                          builder: (context, lc) {
+                            final searchInput = TextField(
+                              controller: _searchCtrl,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: _isGroupsTab
+                                    ? 'Search study groups...'
+                                    : 'Search scholars, streams or towns...',
+                                prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                                suffixIcon: q.isNotEmpty
+                                    ? IconButton(
+                                        onPressed: () {
+                                          _searchCtrl.clear();
+                                          setState(() {});
+                                        },
+                                        icon: const Icon(Icons.close_rounded, size: 16),
+                                      )
+                                    : null,
+                                isDense: true,
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            if (!_isGroupsTab)
-                              EduxSecondaryButton(
-                                onPressed: _openPeopleDirectoryModal,
-                                icon: Icons.people_outline_rounded,
-                                label: 'People',
-                                height: 42,
-                              )
-                            else
-                              EduxPrimaryButton(
-                                onPressed: _openCreateGroupModal,
-                                icon: Icons.add_rounded,
-                                label: 'New',
-                                height: 42,
-                              ),
-                          ],
+                            );
+                            final actionBtn = !_isGroupsTab
+                                ? EduxSecondaryButton(
+                                    onPressed: _openPeopleDirectoryModal,
+                                    icon: Icons.people_outline_rounded,
+                                    label: 'People',
+                                    fullWidth: lc.maxWidth < 290,
+                                    height: 42,
+                                  )
+                                : EduxPrimaryButton(
+                                    onPressed: _openCreateGroupModal,
+                                    icon: Icons.add_rounded,
+                                    label: 'New',
+                                    fullWidth: lc.maxWidth < 290,
+                                    height: 42,
+                                  );
+                            if (lc.maxWidth < 290) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  searchInput,
+                                  const SizedBox(height: 8),
+                                  actionBtn,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: searchInput),
+                                const SizedBox(width: 8),
+                                actionBtn,
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 10),
                         EduxSegmentedControl<bool>(
@@ -1214,25 +1279,40 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                         ),
                         if (_isGroupsTab) ...[
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _joinCodeCtrl,
-                                  textCapitalization: TextCapitalization.characters,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Group ID (e.g. PHY26A)',
-                                    isDense: true,
-                                  ),
+                          LayoutBuilder(
+                            builder: (context, lc) {
+                              final codeField = TextField(
+                                controller: _joinCodeCtrl,
+                                textCapitalization: TextCapitalization.characters,
+                                decoration: const InputDecoration(
+                                  hintText: 'Group ID (e.g. PHY26A)',
+                                  isDense: true,
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              EduxPrimaryButton(
+                              );
+                              final joinBtn = EduxPrimaryButton(
                                 onPressed: _joinGroup,
                                 label: 'Join',
+                                fullWidth: lc.maxWidth < 260,
                                 height: 42,
-                              ),
-                            ],
+                              );
+                              if (lc.maxWidth < 260) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    codeField,
+                                    const SizedBox(height: 8),
+                                    joinBtn,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: codeField),
+                                  const SizedBox(width: 8),
+                                  joinBtn,
+                                ],
+                              );
+                            },
                           ),
                           if (_joinError.isNotEmpty)
                             Padding(
@@ -1599,7 +1679,10 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
               children: [
                 if (!_isGroupsTab && activeChat != null) ...[
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 10 : 14,
+                      vertical: compact ? 8 : 10,
+                    ),
                     decoration: BoxDecoration(
                       border: Border(
                         bottom: BorderSide(
@@ -1609,95 +1692,178 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                         ),
                       ),
                     ),
-                    child: Row(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (!isSplit)
-                          IconButton(
-                            onPressed: () => setState(() => _mobileThreadOpen = false),
-                            icon: const Icon(Icons.arrow_back_rounded),
-                          ),
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => _openPeerProfileModal(
-                              uid: activeChat.peerId,
-                              displayName: activeChat.peerName,
-                              stream: activeChat.peerStream,
-                              isOnline: activeChat.isOnline,
-                              locationLabel: activeChat.peerLocationLabel,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 2),
-                              child: Row(
-                                children: [
-                                  ScholarAvatar(
-                                    name: activeChat.peerName,
-                                    photoURL: _peerPhoto(activeChat.peerId),
-                                    online: activeChat.isOnline,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          activeChat.peerName,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: EduxText.display(
-                                            fontSize: 15,
-                                            color: isDark
-                                                ? Colors.white
-                                                : EduxColors.slate900,
-                                          ),
+                        Row(
+                          children: [
+                            if (!isSplit)
+                              IconButton(
+                                onPressed: () => setState(() => _mobileThreadOpen = false),
+                                visualDensity: compact ? VisualDensity.compact : null,
+                                constraints: compact
+                                    ? const BoxConstraints(minWidth: 34, minHeight: 34)
+                                    : null,
+                                padding: compact ? const EdgeInsets.all(4) : null,
+                                icon: const Icon(Icons.arrow_back_rounded),
+                              ),
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => _openPeerProfileModal(
+                                  uid: activeChat.peerId,
+                                  displayName: activeChat.peerName,
+                                  stream: activeChat.peerStream,
+                                  isOnline: activeChat.isOnline,
+                                  locationLabel: activeChat.peerLocationLabel,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 2),
+                                  child: Row(
+                                    children: [
+                                      ScholarAvatar(
+                                        name: activeChat.peerName,
+                                        photoURL: _peerPhoto(activeChat.peerId),
+                                        size: compact
+                                            ? ScholarAvatarSize.sm
+                                            : ScholarAvatarSize.md,
+                                        online: activeChat.isOnline,
+                                      ),
+                                      SizedBox(width: compact ? 8 : 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              activeChat.peerName,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: EduxText.display(
+                                                fontSize: compact ? 14 : 15,
+                                                color: isDark
+                                                    ? Colors.white
+                                                    : EduxColors.slate900,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${activeChat.isOnline ? 'Online' : 'Offline'} · ${activeChat.peerStream}${activeChat.peerLocationLabel != null && activeChat.peerLocationLabel!.isNotEmpty ? ' · ${activeChat.peerLocationLabel}' : ''}',
+                                              overflow: TextOverflow.ellipsis,
+                                              style: EduxText.body(
+                                                fontSize: 11,
+                                                color: activeChat.isOnline
+                                                    ? (isDark
+                                                        ? EduxColors.emerald400
+                                                        : EduxColors.emerald600)
+                                                    : (isDark
+                                                        ? EduxColors.slate400
+                                                        : EduxColors.slate500),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        Text(
-                                          '${activeChat.isOnline ? 'Online' : 'Offline'} · ${activeChat.peerStream}${activeChat.peerLocationLabel != null && activeChat.peerLocationLabel!.isNotEmpty ? ' · ${activeChat.peerLocationLabel}' : ''}',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: EduxText.body(
-                                            fontSize: 11.5,
-                                            color: activeChat.isOnline
-                                                ? (isDark
-                                                    ? EduxColors.emerald400
-                                                    : EduxColors.emerald600)
-                                                : (isDark
-                                                    ? EduxColors.slate400
-                                                    : EduxColors.slate500),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Scholar info',
-                          onPressed: () => _openPeerProfileModal(
-                            uid: activeChat.peerId,
-                            displayName: activeChat.peerName,
-                            stream: activeChat.peerStream,
-                            isOnline: activeChat.isOnline,
-                            locationLabel: activeChat.peerLocationLabel,
-                          ),
-                          icon: const Icon(Icons.info_outline_rounded, size: 20),
-                        ),
-                        IconButton(
-                          onPressed: () =>
-                              _openCallOverlay(activeChat.peerName, false),
-                          icon: const Icon(Icons.phone_outlined, size: 20),
-                        ),
-                        IconButton(
-                          onPressed: () =>
-                              _openCallOverlay(activeChat.peerName, true),
-                          icon: const Icon(Icons.videocam_outlined, size: 21),
+                            IconButton(
+                              tooltip: 'Scholar info',
+                              visualDensity: compact ? VisualDensity.compact : null,
+                              constraints: compact
+                                  ? const BoxConstraints(minWidth: 32, minHeight: 32)
+                                  : null,
+                              padding: compact ? const EdgeInsets.all(4) : null,
+                              onPressed: () => _openPeerProfileModal(
+                                uid: activeChat.peerId,
+                                displayName: activeChat.peerName,
+                                stream: activeChat.peerStream,
+                                isOnline: activeChat.isOnline,
+                                locationLabel: activeChat.peerLocationLabel,
+                              ),
+                              icon: const Icon(Icons.info_outline_rounded, size: 19),
+                            ),
+                            IconButton(
+                              visualDensity: compact ? VisualDensity.compact : null,
+                              constraints: compact
+                                  ? const BoxConstraints(minWidth: 32, minHeight: 32)
+                                  : null,
+                              padding: compact ? const EdgeInsets.all(4) : null,
+                              onPressed: () =>
+                                  _openCallOverlay(activeChat.peerName, false),
+                              icon: const Icon(Icons.phone_outlined, size: 19),
+                            ),
+                            IconButton(
+                              visualDensity: compact ? VisualDensity.compact : null,
+                              constraints: compact
+                                  ? const BoxConstraints(minWidth: 32, minHeight: 32)
+                                  : null,
+                              padding: compact ? const EdgeInsets.all(4) : null,
+                              onPressed: () =>
+                                  _openCallOverlay(activeChat.peerName, true),
+                              icon: const Icon(Icons.videocam_outlined, size: 20),
+                            ),
+                            if (widget.onDeleteDirectChat != null &&
+                                !activeChat.id.startsWith('chat-'))
+                              IconButton(
+                                tooltip: 'Delete conversation',
+                                visualDensity: compact ? VisualDensity.compact : null,
+                                constraints: compact
+                                    ? const BoxConstraints(minWidth: 32, minHeight: 32)
+                                    : null,
+                                padding: compact ? const EdgeInsets.all(4) : null,
+                                onPressed: () => setState(() {
+                                  _confirmDeleteChatId =
+                                      _confirmDeleteChatId == activeChat.id
+                                          ? null
+                                          : activeChat.id;
+                                }),
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 19,
+                                  color: isDark
+                                      ? EduxColors.rose400
+                                      : EduxColors.rose600,
+                                ),
+                              ),
+                          ],
                         ),
                         if (widget.onDeleteDirectChat != null &&
-                            !activeChat.id.startsWith('chat-'))
-                          _confirmDeleteChatId == activeChat.id
-                              ? Row(
+                            !activeChat.id.startsWith('chat-') &&
+                            _confirmDeleteChatId == activeChat.id) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              color: isDark
+                                  ? EduxColors.rose600.withOpacity(0.16)
+                                  : const Color(0xFFFFF1F2),
+                              border: Border.all(
+                                color: isDark
+                                    ? EduxColors.rose400.withOpacity(0.35)
+                                    : const Color(0xFFFECDD3),
+                              ),
+                            ),
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 6,
+                              runSpacing: 2,
+                              children: [
+                                Text(
+                                  'Delete this conversation?',
+                                  style: EduxText.body(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? const Color(0xFFFECDD3)
+                                        : const Color(0xFFBE123C),
+                                  ),
+                                ),
+                                Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     TextButton(
@@ -1725,19 +1891,11 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                                       child: const Text('Cancel'),
                                     ),
                                   ],
-                                )
-                              : IconButton(
-                                  tooltip: 'Delete conversation',
-                                  onPressed: () => setState(
-                                      () => _confirmDeleteChatId = activeChat.id),
-                                  icon: Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 20,
-                                    color: isDark
-                                        ? EduxColors.rose400
-                                        : EduxColors.rose600,
-                                  ),
                                 ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1836,7 +1994,9 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                                 margin: const EdgeInsets.only(bottom: 10),
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 14, vertical: 10),
-                                constraints: const BoxConstraints(maxWidth: 360),
+                                constraints: BoxConstraints(
+                                  maxWidth: math.min(360.0, mq.width * 0.78),
+                                ),
                                 decoration: BoxDecoration(
                                   color: mine
                                       ? primary
@@ -1955,7 +2115,7 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                 if ((!_isGroupsTab && activeChat != null) ||
                     (_isGroupsTab && activeGroup != null))
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.all(compact ? 10 : 12),
                     decoration: BoxDecoration(
                       border: Border(
                         top: BorderSide(
@@ -1978,12 +2138,25 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        EduxPrimaryButton(
-                          onPressed: _sendMessage,
-                          icon: Icons.send_rounded,
-                          label: 'Send',
-                          height: 44,
-                        ),
+                        if (ultraNarrow)
+                          IconButton.filled(
+                            onPressed: _sendMessage,
+                            style: IconButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.onPrimary,
+                              minimumSize: const Size(42, 42),
+                            ),
+                            tooltip: 'Send',
+                            icon: const Icon(Icons.send_rounded, size: 18),
+                          )
+                        else
+                          EduxPrimaryButton(
+                            onPressed: _sendMessage,
+                            icon: Icons.send_rounded,
+                            label: 'Send',
+                            height: 44,
+                          ),
                       ],
                     ),
                   ),

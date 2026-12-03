@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../widgets/edux_ui.dart';
 
 enum _TaskFilter { all, active, completed }
@@ -155,14 +158,28 @@ class _TodoListScreenState extends State<TodoListScreen> {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  EduxDropdown<String>(
-                    value: editSubject,
-                    items: subjectOptions
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => editSubject = v);
-                    },
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.min(
+                        260.0,
+                        math.max(170.0, MediaQuery.sizeOf(ctx).width - 68.0),
+                      ),
+                    ),
+                    child: EduxDropdown<String>(
+                      value: editSubject,
+                      isExpanded: true,
+                      items: subjectOptions
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s,
+                              child: Text(s, overflow: TextOverflow.ellipsis),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setModalState(() => editSubject = v);
+                      },
+                    ),
                   ),
                   EduxDropdown<TaskPriority>(
                     value: editPriority,
@@ -178,14 +195,15 @@ class _TodoListScreenState extends State<TodoListScreen> {
                 ],
               ),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   EduxSecondaryButton(
                     onPressed: () => Navigator.of(ctx).pop(),
                     label: 'Cancel',
                   ),
-                  const SizedBox(width: 10),
                   EduxPrimaryButton(
                     onPressed: () {
                       final trimmed = editCtrl.text.trim();
@@ -213,6 +231,8 @@ class _TodoListScreenState extends State<TodoListScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final cardPad = EduxResponsive.cardPadding(screenW);
     final completedCount = widget.tasks.where((t) => t.completed).length;
     final pct = widget.tasks.isEmpty ? 0.0 : completedCount / widget.tasks.length;
     final q = _searchCtrl.text.trim().toLowerCase();
@@ -231,7 +251,7 @@ class _TodoListScreenState extends State<TodoListScreen> {
       children: [
         GlassSurface(
           borderRadius: 24,
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(cardPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -297,14 +317,25 @@ class _TodoListScreenState extends State<TodoListScreen> {
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  EduxDropdown<String>(
-                    value: _subjectOptions.contains(_subject) ? _subject : _subjectOptions.first,
-                    items: _subjectOptions
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _subject = v);
-                    },
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.min(240.0, math.max(170.0, screenW - 72.0)),
+                    ),
+                    child: EduxDropdown<String>(
+                      value: _subjectOptions.contains(_subject) ? _subject : _subjectOptions.first,
+                      isExpanded: true,
+                      items: _subjectOptions
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s,
+                              child: Text(s, overflow: TextOverflow.ellipsis),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _subject = v);
+                      },
+                    ),
                   ),
                   EduxDropdown<TaskPriority>(
                     value: _priority,
@@ -333,7 +364,7 @@ class _TodoListScreenState extends State<TodoListScreen> {
 
         GlassSurface(
           borderRadius: 24,
-          padding: const EdgeInsets.all(18),
+          padding: EdgeInsets.all(cardPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

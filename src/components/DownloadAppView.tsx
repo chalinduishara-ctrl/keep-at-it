@@ -171,14 +171,14 @@ export const DownloadAppView: React.FC<DownloadAppViewProps> = ({ isAdmin }) => 
   return (
     <div className="space-y-6">
       {/* Main Download App Card */}
-      <section className="glass-surface-strong rounded-3xl p-6 md:p-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200/75 dark:border-white/10">
+      <section className="glass-surface-strong rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 pb-4 sm:pb-5 border-b border-slate-200/75 dark:border-white/10">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-sky-600 dark:bg-sky-500 text-white dark:text-slate-950 flex items-center justify-center shrink-0 shadow-sm shadow-sky-600/25">
               <Smartphone className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                 Download App
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
@@ -224,7 +224,7 @@ export const DownloadAppView: React.FC<DownloadAppViewProps> = ({ isAdmin }) => 
             Checking latest Android release...
           </div>
         ) : release ? (
-          <div className="rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/12 p-5 sm:p-6 space-y-5">
+          <div className="rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/12 p-4 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5 min-w-0">
                 <div className="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/25 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
@@ -358,7 +358,7 @@ export const DownloadAppView: React.FC<DownloadAppViewProps> = ({ isAdmin }) => 
       {isAdmin && (
         <section
           aria-label="Admin APK Publisher"
-          className="glass-surface rounded-3xl p-6 md:p-8 space-y-5"
+          className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8 space-y-5"
         >
           <div className="flex items-center gap-3 pb-4 border-b border-slate-200/75 dark:border-white/10">
             <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
@@ -390,7 +390,7 @@ export const DownloadAppView: React.FC<DownloadAppViewProps> = ({ isAdmin }) => 
                   accept=".apk,application/vnd.android.package-archive"
                   disabled={uploading}
                   onChange={(e) => handleFileSelected(e.target.files?.[0] ?? null)}
-                  className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white hover:file:bg-sky-700 file:cursor-pointer rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-900/70 p-2 cursor-pointer"
+                  className="w-full max-w-full overflow-hidden text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white hover:file:bg-sky-700 file:cursor-pointer rounded-xl border border-sky-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-900/70 p-2 cursor-pointer"
                 />
                 {selectedFile && (
                   <p className="text-xs font-mono text-sky-700 dark:text-sky-300">

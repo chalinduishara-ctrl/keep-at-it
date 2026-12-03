@@ -23,6 +23,7 @@ import {
   type WriteBatch,
 } from 'firebase/firestore';
 import { INITIAL_WORKSPACE_STATE } from '../data/seedData';
+import { CURRENT_TERMS_VERSION } from '../data/legalPolicy';
 import type {
   AppSettings,
   ChatMessage,
@@ -57,6 +58,7 @@ import {
   sanitizeSelectedSubjects,
   sanitizeStudyLevel,
   sanitizeTerm,
+  sanitizeTermsVersion,
 } from './validation';
 import {
   decryptForChat,
@@ -305,6 +307,7 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
         studyLevel: 'al',
         selectedSubjects: [],
         onboardingCompleted: false,
+        termsAccepted: false,
         stream: seedProfile.stream,
         bio: encryptedBio,
         totalStudyMinutes: 0,
@@ -450,6 +453,9 @@ export function subscribeUserWorkspace(
             studyLevel: d.studyLevel === 'ol' ? 'ol' : d.studyLevel === 'al' ? 'al' : undefined,
             selectedSubjects: sanitizeSelectedSubjects(d.selectedSubjects),
             onboardingCompleted: Boolean(d.onboardingCompleted),
+            termsAccepted: Boolean(d.termsAccepted),
+            termsAcceptedAt: toNullableIsoString(d.termsAcceptedAt),
+            termsVersion: sanitizeTermsVersion(d.termsVersion),
             stream: d.stream ?? 'A/L Physical Science',
             bio,
             totalStudyMinutes: Number(d.totalStudyMinutes) || 0,
@@ -1065,7 +1071,15 @@ export async function updateProfileInDb(
   patch: Partial<
     Pick<
       UserProfile,
-      'displayName' | 'stream' | 'bio' | 'age' | 'studyLevel' | 'selectedSubjects' | 'onboardingCompleted'
+      | 'displayName'
+      | 'stream'
+      | 'bio'
+      | 'age'
+      | 'studyLevel'
+      | 'selectedSubjects'
+      | 'onboardingCompleted'
+      | 'termsAccepted'
+      | 'termsVersion'
     >
   >
 ): Promise<void> {
@@ -1106,6 +1120,12 @@ export async function updateProfileInDb(
   }
   if (patch.onboardingCompleted !== undefined) {
     userPatch.onboardingCompleted = Boolean(patch.onboardingCompleted);
+  }
+  if (patch.termsAccepted === true) {
+    userPatch.termsAccepted = true;
+    userPatch.termsAcceptedAt = serverTimestamp();
+    userPatch.termsVersion =
+      sanitizeTermsVersion(patch.termsVersion) ?? CURRENT_TERMS_VERSION;
   }
 
   try {

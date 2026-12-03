@@ -233,8 +233,8 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
         </div>
 
         {/* Circular Timer Ring */}
-        <div className="my-6 sm:my-10 flex flex-col items-center justify-center">
-          <div className="relative w-52 h-52 sm:w-64 sm:h-64 flex items-center justify-center">
+        <div className="my-5 sm:my-10 flex flex-col items-center justify-center">
+          <div className="relative w-44 h-44 min-[360px]:w-52 min-[360px]:h-52 sm:w-64 sm:h-64 flex items-center justify-center">
             <svg className="w-full h-full -rotate-90" viewBox="0 0 256 256" aria-hidden="true">
               <circle
                 cx="128"
@@ -315,7 +315,7 @@ export const FocusTimer: React.FC<FocusTimerProps> = ({
         </div>
 
         {/* Footer Totals */}
-        <div className="pt-6 border-t border-slate-200/70 dark:border-sky-500/20 grid grid-cols-3 gap-4 text-center">
+        <div className="pt-5 sm:pt-6 border-t border-slate-200/70 dark:border-sky-500/20 grid grid-cols-3 gap-2 sm:gap-4 text-center">
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">Logged Today</p>
             <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">

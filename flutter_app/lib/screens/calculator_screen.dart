@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/edux_theme.dart';
 import '../utils/calculator_engine.dart';
+import '../utils/responsive.dart';
 import '../widgets/edux_ui.dart';
 
 class _HistoryItem {
@@ -144,10 +145,18 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       child: LayoutBuilder(
         builder: (context, c) {
           final wide = c.maxWidth >= 820;
+          final compact = c.maxWidth < 360;
+          final screenH = MediaQuery.sizeOf(context).height;
+          final panelPad = EduxResponsive.cardPadding(c.maxWidth);
+          final keyGapH = compact ? 2.5 : 4.0;
+          final sciKeyH = screenH < EduxResponsive.shortHeightMax ? 36.0 : 42.0;
+          final keyH = screenH < EduxResponsive.shortHeightMax
+              ? 44.0
+              : (compact ? 48.0 : 54.0);
 
           final calcPanel = GlassSurface(
             borderRadius: 24,
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(panelPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -272,14 +281,17 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        _result,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: EduxText.mono(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          _result,
+                          maxLines: 1,
+                          style: EduxText.mono(
+                            fontSize: compact ? 30 : 36,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                       if (_error.isNotEmpty) ...[
@@ -306,12 +318,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                         children: sRow.map((tok) {
                           return Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              padding: EdgeInsets.symmetric(horizontal: keyGapH),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(11),
                                 onTap: () => _appendToken(tok),
                                 child: Container(
-                                  height: 42,
+                                  height: sciKeyH,
+                                  padding: const EdgeInsets.symmetric(horizontal: 3),
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(11),
@@ -324,12 +337,15 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                                           : const Color(0xFFC7D2FE),
                                     ),
                                   ),
-                                  child: Text(
-                                    tok,
-                                    style: EduxText.mono(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: isDark ? EduxColors.indigo400 : EduxColors.indigo600,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      tok,
+                                      style: EduxText.mono(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? EduxColors.indigo400 : EduxColors.indigo600,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -392,7 +408,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
                         return Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: EdgeInsets.symmetric(horizontal: keyGapH),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(14),
                               onTap: () {
@@ -414,26 +430,30 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                                 }
                               },
                               child: Container(
-                                height: 54,
+                                height: keyH,
+                                padding: const EdgeInsets.symmetric(horizontal: 2),
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(14),
                                   color: bg,
                                   border: Border.all(color: border),
                                 ),
-                                child: Text(
-                                  label,
-                                  style: isDel
-                                      ? EduxText.mono(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w800,
-                                          color: fg,
-                                        )
-                                      : EduxText.display(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w800,
-                                          color: fg,
-                                        ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    label,
+                                    style: isDel
+                                        ? EduxText.mono(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: fg,
+                                          )
+                                        : EduxText.display(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            color: fg,
+                                          ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -449,7 +469,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
           final historyPanel = GlassSurface(
             borderRadius: 24,
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(panelPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

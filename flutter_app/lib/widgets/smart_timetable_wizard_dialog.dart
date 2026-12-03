@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../utils/smart_timetable_generator.dart';
 import 'edux_ui.dart';
 
@@ -71,19 +72,21 @@ class SmartTimetableWizardDialog {
                                   : EduxColors.slate200),
                     ),
                   ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: EduxText.body(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: active
-                          ? Colors.white
-                          : completed
-                              ? (isDark ? EduxColors.emerald300 : EduxColors.emerald700)
-                              : (isDark ? EduxColors.slate300 : EduxColors.slate700),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                      style: EduxText.body(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: active
+                            ? Colors.white
+                            : completed
+                                ? (isDark ? EduxColors.emerald300 : EduxColors.emerald700)
+                                : (isDark ? EduxColors.slate300 : EduxColors.slate700),
+                      ),
                     ),
                   ),
                 ),
@@ -114,7 +117,9 @@ class SmartTimetableWizardDialog {
           }
 
           return ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 540),
+            constraints: BoxConstraints(
+              maxHeight: EduxResponsive.maxDialogHeight(ctx, fraction: 0.76),
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,54 +140,66 @@ class SmartTimetableWizardDialog {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (step == 1) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                          LayoutBuilder(
+                            builder: (context, c) {
+                              final wakeCol = Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Wake Up Time',
+                                    style: EduxText.body(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  hourDropdown(
+                                    value: config.wakeHour,
+                                    hours: const [5, 6, 7, 8, 9, 10],
+                                    onChanged: (v) => setModalState(() {
+                                      config = _copyConfig(config, wakeHour: v);
+                                    }),
+                                  ),
+                                ],
+                              );
+                              final bedCol = Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Bedtime',
+                                    style: EduxText.body(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  hourDropdown(
+                                    value: config.sleepHour,
+                                    hours: const [20, 21, 22, 23],
+                                    onChanged: (v) => setModalState(() {
+                                      config = _copyConfig(config, sleepHour: v);
+                                    }),
+                                  ),
+                                ],
+                              );
+                              if (c.maxWidth < 310) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    Text(
-                                      'Wake Up Time',
-                                      style: EduxText.body(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    hourDropdown(
-                                      value: config.wakeHour,
-                                      hours: const [5, 6, 7, 8, 9, 10],
-                                      onChanged: (v) => setModalState(() {
-                                        config = _copyConfig(config, wakeHour: v);
-                                      }),
-                                    ),
+                                    wakeCol,
+                                    const SizedBox(height: 10),
+                                    bedCol,
                                   ],
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Bedtime',
-                                      style: EduxText.body(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    hourDropdown(
-                                      value: config.sleepHour,
-                                      hours: const [20, 21, 22, 23],
-                                      onChanged: (v) => setModalState(() {
-                                        config = _copyConfig(config, sleepHour: v);
-                                      }),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: wakeCol),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: bedCol),
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 14),
                           Container(
@@ -212,71 +229,72 @@ class SmartTimetableWizardDialog {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                LayoutBuilder(
+                                  builder: (context, c) {
+                                    final bCol = Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Breakfast', style: EduxText.body(fontSize: 11)),
+                                        const SizedBox(height: 4),
+                                        hourDropdown(
+                                          value: config.breakfastHour,
+                                          hours: const [6, 7, 8, 9, 10],
+                                          onChanged: (v) => setModalState(() {
+                                            config = _copyConfig(config, breakfastHour: v);
+                                          }),
+                                        ),
+                                      ],
+                                    );
+                                    final lCol = Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Lunch', style: EduxText.body(fontSize: 11)),
+                                        const SizedBox(height: 4),
+                                        hourDropdown(
+                                          value: config.lunchHour,
+                                          hours: const [12, 13, 14, 15],
+                                          onChanged: (v) => setModalState(() {
+                                            config = _copyConfig(config, lunchHour: v);
+                                          }),
+                                        ),
+                                      ],
+                                    );
+                                    final dCol = Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Dinner', style: EduxText.body(fontSize: 11)),
+                                        const SizedBox(height: 4),
+                                        hourDropdown(
+                                          value: config.dinnerHour,
+                                          hours: const [18, 19, 20, 21],
+                                          onChanged: (v) => setModalState(() {
+                                            config = _copyConfig(config, dinnerHour: v);
+                                          }),
+                                        ),
+                                      ],
+                                    );
+                                    if (c.maxWidth < 330) {
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
-                                          Text('Breakfast',
-                                              style: EduxText.body(fontSize: 11)),
-                                          const SizedBox(height: 4),
-                                          hourDropdown(
-                                            value: config.breakfastHour,
-                                            hours: const [6, 7, 8, 9, 10],
-                                            onChanged: (v) => setModalState(() {
-                                              config = _copyConfig(
-                                                config,
-                                                breakfastHour: v,
-                                              );
-                                            }),
-                                          ),
+                                          bCol,
+                                          const SizedBox(height: 8),
+                                          lCol,
+                                          const SizedBox(height: 8),
+                                          dCol,
                                         ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Lunch',
-                                              style: EduxText.body(fontSize: 11)),
-                                          const SizedBox(height: 4),
-                                          hourDropdown(
-                                            value: config.lunchHour,
-                                            hours: const [12, 13, 14, 15],
-                                            onChanged: (v) => setModalState(() {
-                                              config = _copyConfig(
-                                                config,
-                                                lunchHour: v,
-                                              );
-                                            }),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Dinner',
-                                              style: EduxText.body(fontSize: 11)),
-                                          const SizedBox(height: 4),
-                                          hourDropdown(
-                                            value: config.dinnerHour,
-                                            hours: const [18, 19, 20, 21],
-                                            onChanged: (v) => setModalState(() {
-                                              config = _copyConfig(
-                                                config,
-                                                dinnerHour: v,
-                                              );
-                                            }),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                      );
+                                    }
+                                    return Row(
+                                      children: [
+                                        Expanded(child: bCol),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: lCol),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: dCol),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -298,8 +316,11 @@ class SmartTimetableWizardDialog {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
                                   children: [
                                     Text(
                                       'Weekday School (Mon–Fri)',
@@ -347,36 +368,45 @@ class SmartTimetableWizardDialog {
                                 ),
                                 if (config.hasSchool) ...[
                                   const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: hourDropdown(
-                                          value: config.schoolStartHour,
-                                          hours: const [7, 8, 9],
-                                          onChanged: (v) => setModalState(() {
-                                            config = _copyConfig(
-                                              config,
-                                              schoolStartHour: v,
-                                            );
-                                          }),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Text('to'),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: hourDropdown(
-                                          value: config.schoolEndHour,
-                                          hours: const [12, 13, 14, 15],
-                                          onChanged: (v) => setModalState(() {
-                                            config = _copyConfig(
-                                              config,
-                                              schoolEndHour: v,
-                                            );
-                                          }),
-                                        ),
-                                      ),
-                                    ],
+                                  LayoutBuilder(
+                                    builder: (context, c) {
+                                      final startDrop = hourDropdown(
+                                        value: config.schoolStartHour,
+                                        hours: const [7, 8, 9],
+                                        onChanged: (v) => setModalState(() {
+                                          config = _copyConfig(config, schoolStartHour: v);
+                                        }),
+                                      );
+                                      final endDrop = hourDropdown(
+                                        value: config.schoolEndHour,
+                                        hours: const [12, 13, 14, 15],
+                                        onChanged: (v) => setModalState(() {
+                                          config = _copyConfig(config, schoolEndHour: v);
+                                        }),
+                                      );
+                                      if (c.maxWidth < 290) {
+                                        return Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: [
+                                            startDrop,
+                                            const Padding(
+                                              padding: EdgeInsets.symmetric(vertical: 4),
+                                              child: Text('to', textAlign: TextAlign.center),
+                                            ),
+                                            endDrop,
+                                          ],
+                                        );
+                                      }
+                                      return Row(
+                                        children: [
+                                          Expanded(child: startDrop),
+                                          const SizedBox(width: 8),
+                                          const Text('to'),
+                                          const SizedBox(width: 8),
+                                          Expanded(child: endDrop),
+                                        ],
+                                      );
+                                    },
                                   ),
                                 ],
                               ],
@@ -415,55 +445,47 @@ class SmartTimetableWizardDialog {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: EduxDropdown<String>(
-                                        value: classDay,
-                                        isExpanded: true,
-                                        items: timetableDays
-                                            .map((d) => DropdownMenuItem(
-                                                  value: d,
-                                                  child: Text(d),
-                                                ))
-                                            .toList(),
-                                        onChanged: (v) {
-                                          if (v != null) {
-                                            setModalState(() => classDay = v);
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: hourDropdown(
-                                        value: classStartHour,
-                                        hours: List.generate(16, (i) => i + 6),
-                                        onChanged: (v) =>
-                                            setModalState(() => classStartHour = v),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: EduxDropdown<int>(
-                                        value: classDuration,
-                                        isExpanded: true,
-                                        items: const [1, 2, 3]
-                                            .map((d) => DropdownMenuItem(
-                                                  value: d,
-                                                  child: Text('${d}h'),
-                                                ))
-                                            .toList(),
-                                        onChanged: (v) {
-                                          if (v != null) {
-                                            setModalState(() => classDuration = v);
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    EduxPrimaryButton(
+                                LayoutBuilder(
+                                  builder: (context, c) {
+                                    final dayDrop = EduxDropdown<String>(
+                                      value: classDay,
+                                      isExpanded: true,
+                                      items: timetableDays
+                                          .map((d) => DropdownMenuItem(
+                                                value: d,
+                                                child: Text(d),
+                                              ))
+                                          .toList(),
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setModalState(() => classDay = v);
+                                        }
+                                      },
+                                    );
+                                    final startDrop = hourDropdown(
+                                      value: classStartHour,
+                                      hours: List.generate(16, (i) => i + 6),
+                                      onChanged: (v) =>
+                                          setModalState(() => classStartHour = v),
+                                    );
+                                    final durDrop = EduxDropdown<int>(
+                                      value: classDuration,
+                                      isExpanded: true,
+                                      items: const [1, 2, 3]
+                                          .map((d) => DropdownMenuItem(
+                                                value: d,
+                                                child: Text('${d}h'),
+                                              ))
+                                          .toList(),
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setModalState(() => classDuration = v);
+                                        }
+                                      },
+                                    );
+                                    final addBtn = EduxPrimaryButton(
                                       height: 44,
+                                      fullWidth: c.maxWidth < 400,
                                       label: 'Add',
                                       icon: Icons.add_rounded,
                                       onPressed: () {
@@ -483,8 +505,34 @@ class SmartTimetableWizardDialog {
                                           );
                                         });
                                       },
-                                    ),
-                                  ],
+                                    );
+                                    final dropRow = Row(
+                                      children: [
+                                        Expanded(child: dayDrop),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: startDrop),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: durDrop),
+                                      ],
+                                    );
+                                    if (c.maxWidth < 400) {
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          dropRow,
+                                          const SizedBox(height: 8),
+                                          addBtn,
+                                        ],
+                                      );
+                                    }
+                                    return Row(
+                                      children: [
+                                        Expanded(child: dropRow),
+                                        const SizedBox(width: 8),
+                                        addBtn,
+                                      ],
+                                    );
+                                  },
                                 ),
                                 if (config.classes.isNotEmpty) ...[
                                   const SizedBox(height: 8),
@@ -666,12 +714,15 @@ class SmartTimetableWizardDialog {
                                                     : EduxColors.slate200),
                                           ),
                                         ),
-                                        child: Text(
-                                          p.label,
-                                          textAlign: TextAlign.center,
-                                          style: EduxText.body(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            p.label,
+                                            textAlign: TextAlign.center,
+                                            style: EduxText.body(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -760,17 +811,20 @@ class SmartTimetableWizardDialog {
                                                     : EduxColors.slate200),
                                           ),
                                         ),
-                                        child: Text(
-                                          '${d}d',
-                                          textAlign: TextAlign.center,
-                                          style: EduxText.mono(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: config.daysUntilExam == d
-                                                ? Colors.white
-                                                : (isDark
-                                                    ? EduxColors.slate200
-                                                    : EduxColors.slate700),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            '${d}d',
+                                            textAlign: TextAlign.center,
+                                            style: EduxText.mono(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: config.daysUntilExam == d
+                                                  ? Colors.white
+                                                  : (isDark
+                                                      ? EduxColors.slate200
+                                                      : EduxColors.slate700),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -804,77 +858,96 @@ class SmartTimetableWizardDialog {
                                         : EduxColors.slate200,
                                   ),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        sp.subject,
-                                        style: EduxText.body(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                child: LayoutBuilder(
+                                  builder: (context, c) {
+                                    final subjectText = Text(
+                                      sp.subject,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: EduxText.body(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
                                       ),
-                                    ),
-                                    for (final lvl in const [
-                                      (id: SubjectPriorityLevel.weak, label: 'Boost'),
-                                      (id: SubjectPriorityLevel.normal, label: 'Normal'),
-                                      (id: SubjectPriorityLevel.strong, label: 'Strong'),
-                                    ])
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 4),
-                                        child: InkWell(
-                                          borderRadius: BorderRadius.circular(8),
-                                          onTap: () => setModalState(() {
-                                            config = _copyConfig(
-                                              config,
-                                              subjectPreferences: config.subjectPreferences
-                                                  .map((item) => item.subject == sp.subject
-                                                      ? SubjectPreferenceInput(
-                                                          subject: item.subject,
-                                                          priority: lvl.id,
-                                                        )
-                                                      : item)
-                                                  .toList(),
-                                            );
-                                          }),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              borderRadius: BorderRadius.circular(8),
-                                              color: sp.priority == lvl.id
-                                                  ? (lvl.id == SubjectPriorityLevel.weak
-                                                      ? EduxColors.rose600
-                                                      : lvl.id == SubjectPriorityLevel.strong
-                                                          ? EduxColors.emerald600
-                                                          : EduxColors.sky600)
-                                                  : Colors.transparent,
-                                              border: Border.all(
-                                                color: sp.priority == lvl.id
-                                                    ? Colors.transparent
-                                                    : (isDark
-                                                        ? Colors.white.withOpacity(0.12)
-                                                        : EduxColors.slate200),
+                                    );
+                                    final pills = Wrap(
+                                      spacing: 4,
+                                      runSpacing: 4,
+                                      children: [
+                                        for (final lvl in const [
+                                          (id: SubjectPriorityLevel.weak, label: 'Boost'),
+                                          (id: SubjectPriorityLevel.normal, label: 'Normal'),
+                                          (id: SubjectPriorityLevel.strong, label: 'Strong'),
+                                        ])
+                                          InkWell(
+                                            borderRadius: BorderRadius.circular(8),
+                                            onTap: () => setModalState(() {
+                                              config = _copyConfig(
+                                                config,
+                                                subjectPreferences: config.subjectPreferences
+                                                    .map((item) => item.subject == sp.subject
+                                                        ? SubjectPreferenceInput(
+                                                            subject: item.subject,
+                                                            priority: lvl.id,
+                                                          )
+                                                        : item)
+                                                    .toList(),
+                                              );
+                                            }),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 5,
                                               ),
-                                            ),
-                                            child: Text(
-                                              lvl.label,
-                                              style: EduxText.body(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
+                                              decoration: BoxDecoration(
+                                                borderRadius: BorderRadius.circular(8),
                                                 color: sp.priority == lvl.id
-                                                    ? Colors.white
-                                                    : (isDark
-                                                        ? EduxColors.slate300
-                                                        : EduxColors.slate700),
+                                                    ? (lvl.id == SubjectPriorityLevel.weak
+                                                        ? EduxColors.rose600
+                                                        : lvl.id == SubjectPriorityLevel.strong
+                                                            ? EduxColors.emerald600
+                                                            : EduxColors.sky600)
+                                                    : Colors.transparent,
+                                                border: Border.all(
+                                                  color: sp.priority == lvl.id
+                                                      ? Colors.transparent
+                                                      : (isDark
+                                                          ? Colors.white.withOpacity(0.12)
+                                                          : EduxColors.slate200),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                lvl.label,
+                                                style: EduxText.body(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: sp.priority == lvl.id
+                                                      ? Colors.white
+                                                      : (isDark
+                                                          ? EduxColors.slate300
+                                                          : EduxColors.slate700),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ),
-                                  ],
+                                      ],
+                                    );
+                                    if (c.maxWidth < 340) {
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          subjectText,
+                                          const SizedBox(height: 8),
+                                          pills,
+                                        ],
+                                      );
+                                    }
+                                    return Row(
+                                      children: [
+                                        Expanded(child: subjectText),
+                                        const SizedBox(width: 8),
+                                        pills,
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                             ),
@@ -998,8 +1071,11 @@ class SmartTimetableWizardDialog {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     EduxSecondaryButton(
                       label: step > 1 ? 'Back' : 'Cancel',

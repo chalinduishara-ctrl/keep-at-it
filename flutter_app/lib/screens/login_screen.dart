@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../widgets/book_assembly_animation.dart';
 
 class _WorkspaceChapter {
@@ -82,6 +83,10 @@ class _LoginScreenState extends State<LoginScreen> {
     final isDark = widget.themeMode == EduxThemeMode.dark;
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
+    final mq = MediaQuery.sizeOf(context);
+    final compact = mq.width < 360;
+    final short = EduxResponsive.isShortHeight(mq.height);
+    final hPad = EduxResponsive.pageHorizontalPadding(mq.width);
 
     return Scaffold(
       body: Stack(
@@ -154,39 +159,48 @@ class _LoginScreenState extends State<LoginScreen> {
                         : EduxColors.sky200.withOpacity(0.75),
                   ),
                 ),
-                padding: EdgeInsets.fromLTRB(20, topPad + 10, 20, 12),
+                padding: EdgeInsets.fromLTRB(
+                  hPad,
+                  topPad + (short ? 6 : 10),
+                  hPad,
+                  short ? 8 : 12,
+                ),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1120),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        RichText(
-                          text: TextSpan(
-                            style: EduxText.display(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
-                              color: isDark ? Colors.white : EduxColors.slate900,
-                            ),
-                            children: [
-                              const TextSpan(text: 'Do '),
-                              TextSpan(
-                                text: 'at it',
-                                style: TextStyle(
-                                  color: isDark ? EduxColors.sky400 : EduxColors.sky600,
-                                ),
+                        Flexible(
+                          child: RichText(
+                            overflow: TextOverflow.ellipsis,
+                            text: TextSpan(
+                              style: EduxText.display(
+                                fontSize: compact ? 21 : 24,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                                color: isDark ? Colors.white : EduxColors.slate900,
                               ),
-                            ],
+                              children: [
+                                const TextSpan(text: 'Do '),
+                                TextSpan(
+                                  text: 'at it',
+                                  style: TextStyle(
+                                    color: isDark ? EduxColors.sky400 : EduxColors.sky600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: widget.onToggleTheme,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: compact ? 10 : 12,
+                              vertical: compact ? 7 : 9,
                             ),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(12),
@@ -211,7 +225,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  isDark ? 'Light Mode' : 'Dark Mode',
+                                  isDark
+                                      ? (compact ? 'Light' : 'Light Mode')
+                                      : (compact ? 'Dark' : 'Dark Mode'),
                                   style: EduxText.body(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
@@ -234,7 +250,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1120),
                     child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(20, 18, 20, bottomPad + 20),
+                      padding: EdgeInsets.fromLTRB(
+                        hPad,
+                        short ? 12 : 18,
+                        hPad,
+                        bottomPad + (short ? 12 : 20),
+                      ),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final isWide = constraints.maxWidth >= 860;
@@ -258,7 +279,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 'Every syllabus note, bound in one study volume.',
                                 textAlign: isWide ? TextAlign.left : TextAlign.center,
                                 style: EduxText.display(
-                                  fontSize: isWide ? 38 : 26,
+                                  fontSize: isWide
+                                      ? 38
+                                      : (constraints.maxWidth < 360 ? 22 : 26),
                                   fontWeight: FontWeight.w800,
                                   height: 1.15,
                                   color: isDark ? Colors.white : EduxColors.slate900,
@@ -276,7 +299,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           final signInDeck = GlassSurface(
                             variant: GlassVariant.strong,
                             borderRadius: 24,
-                            padding: const EdgeInsets.all(24),
+                            padding: EdgeInsets.all(EduxResponsive.cardPadding(mq.width)),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -459,14 +482,17 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                         ),
                                         const SizedBox(width: 12),
-                                        Text(
-                                          'Continue with Google',
-                                          style: EduxText.body(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w800,
-                                            color: isDark
-                                                ? const Color(0xFF040914)
-                                                : Colors.white,
+                                        Flexible(
+                                          child: Text(
+                                            'Continue with Google',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: EduxText.body(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w800,
+                                              color: isDark
+                                                  ? const Color(0xFF040914)
+                                                  : Colors.white,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -570,19 +596,24 @@ class _LoginScreenState extends State<LoginScreen> {
                     ? const Color(0xFF040914).withOpacity(0.88)
                     : Colors.white.withOpacity(0.86),
                 alignment: Alignment.center,
-                padding: const EdgeInsets.all(20),
+                padding: EdgeInsets.all(compact ? 14 : 20),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
+                  constraints: BoxConstraints(
+                    maxWidth: 480,
+                    maxHeight: mq.height - 32,
+                  ),
                   child: GlassSurface(
                     variant: GlassVariant.strong,
                     borderRadius: 28,
-                    padding: const EdgeInsets.all(28),
-                    child: BookAssemblyAnimation(
-                      variant: BookAssemblyVariant.loader,
-                      themeMode: widget.themeMode,
-                      title: 'Connecting to Google...',
-                      subtitle:
-                          'Binding your personal study book and syncing your cloud workspace',
+                    padding: EdgeInsets.all(compact ? 18 : 28),
+                    child: SingleChildScrollView(
+                      child: BookAssemblyAnimation(
+                        variant: BookAssemblyVariant.loader,
+                        themeMode: widget.themeMode,
+                        title: 'Connecting to Google...',
+                        subtitle:
+                            'Binding your personal study book and syncing your cloud workspace',
+                      ),
                     ),
                   ),
                 ),

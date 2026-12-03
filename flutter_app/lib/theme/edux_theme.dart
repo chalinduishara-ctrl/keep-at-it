@@ -45,6 +45,9 @@ class EduxColors {
   static const Color slate200 = Color(0xFFE2E8F0);
   static const Color slate100 = Color(0xFFF1F5F9);
 
+  static const Color sky950 = Color(0xFF082F49);
+  static const Color sky900 = Color(0xFF0C4A6E);
+  static const Color sky800 = Color(0xFF075985);
   static const Color sky700 = Color(0xFF0369A1);
   static const Color sky600 = Color(0xFF0284C7);
   static const Color sky500 = Color(0xFF0EA5E9);

@@ -17,6 +17,7 @@ export const BLUEPRINT_LIMITS = {
   maxResourceSummaryLength: 400,
   maxResourceContentLength: 15000,
   maxFileNameLength: 160,
+  maxFileDataUrlLength: 250000,
   maxPostTextLength: 2000,
   maxPostImageLength: 250000,
   maxCommentTextLength: 600,
@@ -35,6 +36,7 @@ export const BLUEPRINT_LIMITS = {
   maxTerm: 3,
   maxSelectedSubjects: 15,
   maxLocationLabelLength: 60,
+  maxTermsVersionLength: 24,
 } as const;
 
 export const ADMIN_EMAILS = ['chalinduishara@gmail.com'] as const;
@@ -85,12 +87,21 @@ export function sanitizePhotoUrl(rawUrl?: string | null): string {
 }
 
 const SAFE_IMAGE_DATA_URL_PATTERN = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_RESOURCE_DATA_URL_PATTERN = /^data:[a-zA-Z0-9!#$&.+\-_]+(?:\/[a-zA-Z0-9!#$&.+\-_]+)?;base64,[A-Za-z0-9+/=]+$/i;
 
 export function sanitizeImageDataUrl(raw?: string): string | undefined {
   if (!raw || typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
   if (trimmed.length > BLUEPRINT_LIMITS.maxPostImageLength) return undefined;
   if (!SAFE_IMAGE_DATA_URL_PATTERN.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+export function sanitizeFileDataUrl(raw?: string): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length > BLUEPRINT_LIMITS.maxFileDataUrlLength) return undefined;
+  if (!SAFE_RESOURCE_DATA_URL_PATTERN.test(trimmed)) return undefined;
   return trimmed;
 }
 
@@ -159,6 +170,12 @@ export function sanitizeCoordinate(raw: unknown, min: number, max: number): numb
 export function sanitizeLocationLabel(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim().slice(0, BLUEPRINT_LIMITS.maxLocationLabelLength);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function sanitizeTermsVersion(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().slice(0, BLUEPRINT_LIMITS.maxTermsVersionLength);
   return trimmed.length > 0 ? trimmed : undefined;
 }
 

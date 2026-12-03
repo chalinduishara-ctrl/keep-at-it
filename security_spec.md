@@ -7,6 +7,7 @@
 4. **Master Gate Subcollections**: Comments require an existing parent post; direct messages require membership in `chats/{chatId}.participants`; group messages require membership in `groups/{groupId}.memberIds`. Admins (`isAdmin()`) have full moderation read/delete access across all collections and subcollections.
 5. **Anti-Update-Gap & Bounded Arrays**: All mutations pass `isValid[Entity](incoming())`, enforce strict `keys().hasAll(...)` + `keys().hasOnly(...)` on create, `diff().affectedKeys().hasOnly(...)` on update, and cap strings/arrays to prevent Denial-of-Wallet resource exhaustion.
 6. **Self-Service Account Deletion & Open Library Access**: Verified users can delete their own `/users/{uid}`, `/publicProfiles/{uid}`, tasks, posts (+ comments), stories, 1:1 chats (+ messages), owned study groups (+ messages), and remove themselves from joined study groups. Shared notes & past papers remain universally accessible to all verified scholars with neutral community attribution (zero uploader PII).
+7. **Play Store Terms & Privacy Consent Integrity**: `/users/{uid}` records `termsAccepted` (bool), `termsAcceptedAt` (server `request.time` timestamp), and `termsVersion` (bounded string) strictly inside the private owner-only workspace document, enforcing temporal integrity (`termsAcceptedAt == request.time` whenever written).
 
 ## 2. The "Dirty Dozen" Rejected Payloads
 1. **Unverified Admin Email Spoof**: Token has `email: "chiliduishara@gmail.com"` with `email_verified: false` -> `PERMISSION_DENIED`.

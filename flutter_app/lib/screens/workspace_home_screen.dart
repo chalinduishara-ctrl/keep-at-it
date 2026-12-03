@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -5,6 +7,7 @@ import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
 import '../utils/quick_search.dart';
+import '../utils/responsive.dart';
 import '../utils/study_progress_analytics.dart';
 import '../utils/study_stats.dart';
 import '../widgets/edux_ui.dart';
@@ -99,6 +102,8 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final cardPad = EduxResponsive.cardPadding(screenW);
     final firstName = widget.profile.displayName.split(' ').first;
     final todayLabel = DateFormat('EEEE, MMMM d').format(DateTime.now());
     final snapshot = buildStudyProgressSnapshot(
@@ -129,7 +134,7 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
         GlassSurface(
           variant: GlassVariant.blueHero,
           borderRadius: 24,
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(cardPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -413,7 +418,7 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
         // Study Task Reminders Section
         GlassSurface(
           borderRadius: 24,
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(cardPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -443,8 +448,10 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
                       ),
                     ],
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
                       EduxSecondaryButton(
                         onPressed: () => setState(() => _showQuickAdd = !_showQuickAdd),
@@ -452,7 +459,6 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
                         label: _showQuickAdd ? 'Cancel' : 'Add Reminder',
                         height: 40,
                       ),
-                      const SizedBox(width: 6),
                       TextButton.icon(
                         onPressed: () => widget.onNavigate(NavTab.tasks),
                         icon: const Text('Manage All'),
@@ -489,16 +495,27 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
                         runSpacing: 10,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          EduxDropdown<String>(
-                            value: _subjectOptions.contains(_taskSubject)
-                                ? _taskSubject
-                                : _subjectOptions.first,
-                            items: _subjectOptions
-                                .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _taskSubject = v);
-                            },
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: math.min(240.0, math.max(170.0, screenW - 88.0)),
+                            ),
+                            child: EduxDropdown<String>(
+                              value: _subjectOptions.contains(_taskSubject)
+                                  ? _taskSubject
+                                  : _subjectOptions.first,
+                              isExpanded: true,
+                              items: _subjectOptions
+                                  .map(
+                                    (s) => DropdownMenuItem(
+                                      value: s,
+                                      child: Text(s, overflow: TextOverflow.ellipsis),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) setState(() => _taskSubject = v);
+                              },
+                            ),
                           ),
                           EduxDropdown<TaskPriority>(
                             value: _taskPriority,
@@ -598,13 +615,16 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
                                       const SizedBox(height: 4),
                                       Row(
                                         children: [
-                                          Text(
-                                            task.subject,
-                                            style: EduxText.body(
-                                              fontSize: 11.5,
-                                              color: isDark
-                                                  ? EduxColors.slate400
-                                                  : EduxColors.slate500,
+                                          Flexible(
+                                            child: Text(
+                                              task.subject,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: EduxText.body(
+                                                fontSize: 11.5,
+                                                color: isDark
+                                                    ? EduxColors.slate400
+                                                    : EduxColors.slate500,
+                                              ),
                                             ),
                                           ),
                                           const SizedBox(width: 8),

@@ -150,17 +150,17 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
       aria-labelledby="smart-timetable-title"
       className="fixed inset-0 z-50 bg-slate-950/55 dark:bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="glass-surface-strong w-full sm:max-w-2xl max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden border border-sky-200/80 dark:border-sky-500/25 shadow-2xl">
+      <div className="glass-surface-strong w-full sm:max-w-2xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden border border-sky-200/80 dark:border-sky-500/25 shadow-2xl">
         {/* Header */}
-        <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-slate-200/70 dark:border-slate-800 flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 sm:pb-4 border-b border-slate-200/70 dark:border-slate-800 flex items-start justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="smart-timetable-title"
-                className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight"
+                className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate"
               >
                 Smart Timetable Builder
               </h2>
@@ -173,14 +173,14 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
             type="button"
             onClick={onClose}
             aria-label="Close smart timetable builder"
-            className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Step Navigation */}
-        <div className="px-5 sm:px-6 py-3 bg-sky-50/70 dark:bg-slate-900/60 border-b border-slate-200/70 dark:border-slate-800 grid grid-cols-3 gap-2">
+        <div className="px-3 sm:px-6 py-2.5 sm:py-3 bg-sky-50/70 dark:bg-slate-900/60 border-b border-slate-200/70 dark:border-slate-800 grid grid-cols-3 gap-1.5 sm:gap-2">
           {[
             { num: 1 as const, label: '1. Daily Routine' },
             { num: 2 as const, label: '2. Study Rhythm' },
@@ -193,7 +193,7 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
                 key={item.num}
                 type="button"
                 onClick={() => setStep(item.num)}
-                className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`py-2 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer min-w-0 ${
                   active
                     ? 'bg-sky-600 text-white shadow-sm'
                     : completed
@@ -209,11 +209,11 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-6 space-y-5">
           {step === 1 && (
             <div className="space-y-5">
               {/* Sleep & Wake */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Wake Up Time
@@ -258,7 +258,7 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
                   <Coffee className="w-4 h-4" />
                   Protected Meal &amp; Family Times
                 </div>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                       Breakfast
@@ -343,7 +343,7 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
                 </div>
 
                 {config.hasSchool && (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                         Starts At
@@ -696,7 +696,7 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                       Days Until Exam
                     </label>
-                    <div className="flex gap-1.5">
+                    <div className="grid grid-cols-5 gap-1 min-[380px]:gap-1.5">
                       {[7, 14, 30, 60, 90].map((d) => (
                         <button
                           key={d}
@@ -704,7 +704,7 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
                           onClick={() =>
                             setConfig((prev) => ({ ...prev, daysUntilExam: d }))
                           }
-                          className={`flex-1 min-h-[40px] rounded-xl text-xs font-mono font-bold border transition-colors cursor-pointer ${
+                          className={`min-h-[40px] rounded-xl text-[11px] sm:text-xs font-mono font-bold border transition-colors cursor-pointer ${
                             config.daysUntilExam === d
                               ? 'bg-rose-600 text-white border-rose-600'
                               : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-rose-200 dark:border-rose-500/30'
@@ -855,7 +855,7 @@ export const SmartTimetableWizardModal: React.FC<SmartTimetableWizardModalProps>
         </div>
 
         {/* Footer */}
-        <div className="px-5 sm:px-6 py-4 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-3 bg-white/70 dark:bg-slate-900/70">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 bg-white/70 dark:bg-slate-900/70">
           {step > 1 ? (
             <button
               type="button"

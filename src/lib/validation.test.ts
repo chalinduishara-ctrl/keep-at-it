@@ -13,7 +13,14 @@ import {
   sanitizeSafeHttpUrl,
   sanitizeSelectedSubjects,
   sanitizeStudyLevel,
+  sanitizeTermsVersion,
 } from './validation.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  TERMS_DATA_DISCLOSURES,
+  TERMS_REGULATIONS_RULES,
+  validateOnboardingSubmission,
+} from '../data/legalPolicy.ts';
 
 test('isValidBlueprintId accepts safe IDs and rejects traversal or oversized IDs', () => {
   assert.equal(isValidBlueprintId('user_123-abc'), true);
@@ -88,5 +95,53 @@ test('sanitizeLocationLabel bounds length and rejects blank strings', () => {
   assert.equal(sanitizeLocationLabel('  Colombo  '), 'Colombo');
   assert.equal(sanitizeLocationLabel('   '), undefined);
   assert.equal(sanitizeLocationLabel('x'.repeat(100))?.length, BLUEPRINT_LIMITS.maxLocationLabelLength);
+});
+
+test('sanitizeTermsVersion trims and caps version tags cleanly', () => {
+  assert.equal(sanitizeTermsVersion('  2026-12  '), '2026-12');
+  assert.equal(sanitizeTermsVersion('   '), undefined);
+  assert.equal(sanitizeTermsVersion('v'.repeat(50))?.length, BLUEPRINT_LIMITS.maxTermsVersionLength);
+});
+
+test('validateOnboardingSubmission requires valid age, subjects, and Play Store terms agreement', () => {
+  assert.equal(
+    validateOnboardingSubmission({
+      age: 17,
+      studyLevel: 'al',
+      selectedSubjects: ['al_physics'],
+      termsAccepted: false,
+    }),
+    'Please agree to the Terms, Regulations & Data Collection Policy to continue.'
+  );
+  assert.equal(
+    validateOnboardingSubmission({
+      age: 9,
+      studyLevel: 'ol',
+      selectedSubjects: ['ol_maths'],
+      termsAccepted: true,
+    }),
+    'Please enter a valid age between 10 and 60.'
+  );
+  assert.equal(
+    validateOnboardingSubmission({
+      age: 17,
+      studyLevel: 'al',
+      selectedSubjects: [],
+      termsAccepted: true,
+    }),
+    'Please select at least one subject to personalize your workspace.'
+  );
+  assert.equal(
+    validateOnboardingSubmission({
+      age: 17,
+      studyLevel: 'al',
+      selectedSubjects: ['al_physics'],
+      termsAccepted: true,
+    }),
+    null
+  );
+  assert.ok(CURRENT_TERMS_VERSION.length > 0);
+  assert.ok(TERMS_DATA_DISCLOSURES.length >= 5);
+  assert.ok(TERMS_REGULATIONS_RULES.length >= 4);
 });
 

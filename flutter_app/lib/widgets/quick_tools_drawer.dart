@@ -184,16 +184,21 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
 
     const groups = ['Study & Library', 'Planner & Tools', 'Connect & Account'];
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.88,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      builder: (context, scrollCtrl) {
-        return GlassSurface(
-          variant: GlassVariant.strong,
-          borderRadius: 28,
-          child: Column(
-            children: [
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final compact = MediaQuery.sizeOf(context).width < 360;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.88,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        builder: (context, scrollCtrl) {
+          return GlassSurface(
+            variant: GlassVariant.strong,
+            borderRadius: 28,
+            child: Column(
+              children: [
               const SizedBox(height: 10),
               Container(
                 width: 38,
@@ -205,7 +210,7 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
               ),
               // Header
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                padding: EdgeInsets.fromLTRB(compact ? 14 : 20, 12, 12, 12),
                 child: Row(
                   children: [
                     Container(
@@ -252,7 +257,7 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
 
               // Search box
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                padding: EdgeInsets.fromLTRB(compact ? 14 : 18, 0, compact ? 14 : 18, 12),
                 child: TextField(
                   controller: _searchCtrl,
                   onChanged: (v) => setState(() => _query = v),
@@ -281,7 +286,7 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
               Expanded(
                 child: ListView(
                   controller: scrollCtrl,
-                  padding: const EdgeInsets.all(18),
+                  padding: EdgeInsets.all(compact ? 14 : 18),
                   children: [
                     if (_query.trim().isNotEmpty) ...[
                       Text(
@@ -525,7 +530,7 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
 
               // Footer Actions
               Container(
-                padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad + 14),
+                padding: EdgeInsets.fromLTRB(compact ? 14 : 18, 12, compact ? 14 : 18, bottomPad + 14),
                 decoration: BoxDecoration(
                   border: Border(
                     top: BorderSide(
@@ -535,36 +540,48 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
                     ),
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: EduxSecondaryButton(
-                        onPressed: widget.onToggleTheme,
-                        icon: isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
-                        label: isDark ? 'Light Theme' : 'Dark Theme',
-                        fullWidth: true,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: EduxSecondaryButton(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          widget.onSignOut();
-                        },
-                        icon: Icons.logout_rounded,
-                        label: 'Sign Out',
-                        accentColor: isDark ? EduxColors.rose400 : EduxColors.rose600,
-                        fullWidth: true,
-                      ),
-                    ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final themeBtn = EduxSecondaryButton(
+                      onPressed: widget.onToggleTheme,
+                      icon: isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
+                      label: isDark ? 'Light Theme' : 'Dark Theme',
+                      fullWidth: true,
+                    );
+                    final signOutBtn = EduxSecondaryButton(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.onSignOut();
+                      },
+                      icon: Icons.logout_rounded,
+                      label: 'Sign Out',
+                      accentColor: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                      fullWidth: true,
+                    );
+                    if (c.maxWidth < 290) {
+                      return Column(
+                        children: [
+                          themeBtn,
+                          const SizedBox(height: 8),
+                          signOutBtn,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: themeBtn),
+                        const SizedBox(width: 10),
+                        Expanded(child: signOutBtn),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
           ),
         );
       },
+      ),
     );
   }
 }

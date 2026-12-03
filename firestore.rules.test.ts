@@ -44,11 +44,15 @@ test('Dirty Dozen protections: verified email gate, strict keys, immutable field
   assert.doesNotMatch(rulesText, /allow\s+(read|get|list|write|create|update|delete):\s*if\s+true\s*;/);
 });
 
-test('student onboarding fields are validated cleanly and age remains private to /users/{uid}', () => {
+test('student onboarding and Play Store consent fields are validated cleanly and remain private to /users/{uid}', () => {
   assert.match(rulesText, /age\s+is\s+int/);
   assert.match(rulesText, /studyLevel\s+in\s+\['ol',\s*'al'\]/);
   assert.match(rulesText, /selectedSubjects\s+is\s+list/);
   assert.match(rulesText, /onboardingCompleted\s+is\s+bool/);
+  assert.match(rulesText, /termsAccepted\s+is\s+bool/);
+  assert.match(rulesText, /termsAcceptedAt\s+is\s+timestamp/);
+  assert.match(rulesText, /termsAcceptedAt\s*==\s*request\.time/);
+  assert.match(rulesText, /isValidString\(data\.termsVersion,\s*1,\s*24\)/);
 });
 
 test('community list rules use static-query-evaluable createdAt bounds rather than non-evaluable type checks', () => {

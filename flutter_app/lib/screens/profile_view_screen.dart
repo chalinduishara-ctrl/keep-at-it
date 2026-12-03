@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../utils/study_stats.dart';
 import '../utils/validation.dart';
 import '../widgets/edux_ui.dart';
@@ -179,69 +180,73 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                 ),
               ],
               const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  EduxSecondaryButton(
-                    onPressed: deleting ? null : () => Navigator.of(ctx).pop(),
-                    label: 'Cancel',
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton.icon(
-                    onPressed: canConfirm
-                        ? () async {
-                            setModalState(() {
-                              deleting = true;
-                              errorMsg = '';
-                            });
-                            try {
-                              await handler(
-                                deleteUploadedResources: deleteUploadedNotes,
-                              );
-                              if (ctx.mounted) {
-                                Navigator.of(ctx).pop();
-                              }
-                            } catch (err) {
-                              if (ctx.mounted) {
-                                setModalState(() {
-                                  errorMsg = err.toString().isNotEmpty
-                                      ? err.toString()
-                                      : 'Could not delete your account. Please try again.';
-                                  deleting = false;
-                                });
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    EduxSecondaryButton(
+                      onPressed: deleting ? null : () => Navigator.of(ctx).pop(),
+                      label: 'Cancel',
+                    ),
+                    FilledButton.icon(
+                      onPressed: canConfirm
+                          ? () async {
+                              setModalState(() {
+                                deleting = true;
+                                errorMsg = '';
+                              });
+                              try {
+                                await handler(
+                                  deleteUploadedResources: deleteUploadedNotes,
+                                );
+                                if (ctx.mounted) {
+                                  Navigator.of(ctx).pop();
+                                }
+                              } catch (err) {
+                                if (ctx.mounted) {
+                                  setModalState(() {
+                                    errorMsg = err.toString().isNotEmpty
+                                        ? err.toString()
+                                        : 'Could not delete your account. Please try again.';
+                                    deleting = false;
+                                  });
+                                }
                               }
                             }
-                          }
-                        : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: EduxColors.rose600,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 46),
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                          : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: EduxColors.rose600,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 46),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: deleting
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.delete_forever_rounded, size: 18),
+                      label: Text(
+                        deleting ? 'Deleting...' : 'Delete Permanently',
+                        style: EduxText.body(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
-                    icon: deleting
-                        ? const SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.delete_forever_rounded, size: 18),
-                    label: Text(
-                      deleting ? 'Deleting...' : 'Delete Permanently',
-                      style: EduxText.body(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           );
@@ -276,32 +281,43 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Full Name',
-                      ),
+              LayoutBuilder(
+                builder: (context, lc) {
+                  final nameField = TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Full Name',
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: ageCtrl,
-                      keyboardType: TextInputType.number,
-                      style: EduxText.mono(
-                        fontSize: 13.5,
-                        color: isDark ? Colors.white : EduxColors.slate900,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Age',
-                      ),
+                  );
+                  final ageField = TextField(
+                    controller: ageCtrl,
+                    keyboardType: TextInputType.number,
+                    style: EduxText.mono(
+                      fontSize: 13.5,
+                      color: isDark ? Colors.white : EduxColors.slate900,
                     ),
-                  ),
-                ],
+                    decoration: const InputDecoration(
+                      labelText: 'Age',
+                    ),
+                  );
+                  if (lc.maxWidth < 330) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        nameField,
+                        const SizedBox(height: 10),
+                        ageField,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(flex: 2, child: nameField),
+                      const SizedBox(width: 10),
+                      Expanded(child: ageField),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 14),
               Text(
@@ -313,37 +329,49 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: _LevelChip(
-                      label: 'G.C.E. O/L',
-                      active: level == StudyLevel.ol,
-                      isDark: isDark,
-                      onTap: () => setModalState(() {
-                        level = StudyLevel.ol;
-                        selectedSubs = List<String>.from(defaultOlSubjectIds);
-                      }),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _LevelChip(
-                      label: 'G.C.E. A/L',
-                      active: level == StudyLevel.al,
-                      isDark: isDark,
-                      onTap: () => setModalState(() {
-                        level = StudyLevel.al;
-                        final preset = alStreamOptions
-                                .where((s) => s.label == stream)
-                                .firstOrNull ??
-                            alStreamOptions.first;
-                        stream = preset.label;
-                        selectedSubs = List<String>.from(preset.defaultSubjectIds);
-                      }),
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, lc) {
+                  final olChip = _LevelChip(
+                    label: 'G.C.E. O/L',
+                    active: level == StudyLevel.ol,
+                    isDark: isDark,
+                    onTap: () => setModalState(() {
+                      level = StudyLevel.ol;
+                      selectedSubs = List<String>.from(defaultOlSubjectIds);
+                    }),
+                  );
+                  final alChip = _LevelChip(
+                    label: 'G.C.E. A/L',
+                    active: level == StudyLevel.al,
+                    isDark: isDark,
+                    onTap: () => setModalState(() {
+                      level = StudyLevel.al;
+                      final preset = alStreamOptions
+                              .where((s) => s.label == stream)
+                              .firstOrNull ??
+                          alStreamOptions.first;
+                      stream = preset.label;
+                      selectedSubs = List<String>.from(preset.defaultSubjectIds);
+                    }),
+                  );
+                  if (lc.maxWidth < 300) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        olChip,
+                        const SizedBox(height: 8),
+                        alChip,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: olChip),
+                      const SizedBox(width: 8),
+                      Expanded(child: alChip),
+                    ],
+                  );
+                },
               ),
               if (level == StudyLevel.al) ...[
                 const SizedBox(height: 14),
@@ -375,8 +403,11 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                 ),
               ],
               const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   Text(
                     'Your ${level.name.toUpperCase()} Subjects',
@@ -446,35 +477,39 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  EduxSecondaryButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    label: 'Cancel',
-                  ),
-                  const SizedBox(width: 10),
-                  EduxPrimaryButton(
-                    onPressed: () {
-                      final cleanName = nameCtrl.text.trim();
-                      if (cleanName.isEmpty) return;
-                      final parsedAge = (int.tryParse(ageCtrl.text.trim()) ?? 18).clamp(10, 60);
-                      widget.onUpdateProfile(
-                        displayName: cleanName,
-                        age: parsedAge,
-                        studyLevel: level,
-                        stream: level == StudyLevel.ol ? 'G.C.E. O/L' : stream,
-                        selectedSubjects: selectedSubs,
-                        bio: bioCtrl.text.trim(),
-                        onboardingCompleted: true,
-                      );
-                      Navigator.of(ctx).pop();
-                      _flashSaved();
-                    },
-                    icon: Icons.check_rounded,
-                    label: 'Save Changes',
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    EduxSecondaryButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      label: 'Cancel',
+                    ),
+                    EduxPrimaryButton(
+                      onPressed: () {
+                        final cleanName = nameCtrl.text.trim();
+                        if (cleanName.isEmpty) return;
+                        final parsedAge = (int.tryParse(ageCtrl.text.trim()) ?? 18).clamp(10, 60);
+                        widget.onUpdateProfile(
+                          displayName: cleanName,
+                          age: parsedAge,
+                          studyLevel: level,
+                          stream: level == StudyLevel.ol ? 'G.C.E. O/L' : stream,
+                          selectedSubjects: selectedSubs,
+                          bio: bioCtrl.text.trim(),
+                          onboardingCompleted: true,
+                        );
+                        Navigator.of(ctx).pop();
+                        _flashSaved();
+                      },
+                      icon: Icons.check_rounded,
+                      label: 'Save Changes',
+                    ),
+                  ],
+                ),
               ),
             ],
           );
@@ -544,6 +579,8 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final cardPad = EduxResponsive.cardPadding(screenW);
     final leaderboard = buildStudyLeaderboard(widget.profile, widget.peers, limit: 6);
     const goalMinutes = 600;
     final progressPct =
@@ -555,7 +592,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
         // Profile Header Card
         GlassSurface(
           borderRadius: 24,
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(screenW < 420 ? cardPad : 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -680,11 +717,14 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
               // 4 Stats Row
               LayoutBuilder(
                 builder: (context, c) {
-                  final cols = c.maxWidth >= 560 ? 4 : 2;
-                  final w = (c.maxWidth - (cols - 1) * 16) / cols;
+                  final cols = c.maxWidth >= 560
+                      ? 4
+                      : (c.maxWidth < 280 ? 1 : 2);
+                  final gap = c.maxWidth < 380 ? 12.0 : 16.0;
+                  final w = (c.maxWidth - (cols - 1) * gap) / cols;
                   return Wrap(
-                    spacing: 16,
-                    runSpacing: 16,
+                    spacing: gap,
+                    runSpacing: gap,
                     children: [
                       _StatTile(width: w, label: 'Study Minutes', value: '${widget.profile.totalStudyMinutes}', isDark: isDark),
                       _StatTile(width: w, label: 'Focus Sessions', value: '${widget.profile.sessionsCompleted}', isDark: isDark),
@@ -707,7 +747,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
 
             final leaderboardCard = GlassSurface(
               borderRadius: 24,
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(cardPad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -844,7 +884,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
 
             final milestoneCard = GlassSurface(
               borderRadius: 24,
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(cardPad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -932,7 +972,8 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                   else
                     LayoutBuilder(
                       builder: (context, gc) {
-                        final w = (gc.maxWidth - 10) / 2;
+                        final cols = gc.maxWidth >= 340 ? 2 : 1;
+                        final w = cols == 2 ? (gc.maxWidth - 10) / 2 : gc.maxWidth;
                         return Wrap(
                           spacing: 10,
                           runSpacing: 10,
@@ -1013,7 +1054,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
           const SizedBox(height: 20),
           GlassSurface(
             borderRadius: 24,
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(cardPad),
             child: LayoutBuilder(
               builder: (context, c) {
                 final wide = c.maxWidth >= 560;

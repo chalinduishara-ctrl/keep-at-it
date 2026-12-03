@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 
 class AdminOverviewScreen extends StatefulWidget {
   final String currentAdminUid;
@@ -102,10 +103,11 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
     required Widget Function(BuildContext, int) itemBuilder,
     required String emptyLabel,
     required bool isDark,
+    required double cardPad,
   }) {
     return GlassSurface(
       borderRadius: 24,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(cardPad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -176,43 +178,56 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
           color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky100,
         ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final textBlock = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                overflow: TextOverflow.ellipsis,
+                style: EduxText.body(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : EduxColors.slate900,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                overflow: TextOverflow.ellipsis,
+                style: monoSubtitle
+                    ? EduxText.mono(
+                        fontSize: 11,
+                        color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                      )
+                    : EduxText.body(
+                        fontSize: 11.5,
+                        color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                      ),
+              ),
+            ],
+          );
+          if (trailing != null && c.maxWidth < 310) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: EduxText.body(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : EduxColors.slate900,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  overflow: TextOverflow.ellipsis,
-                  style: monoSubtitle
-                      ? EduxText.mono(
-                          fontSize: 11,
-                          color: isDark ? EduxColors.slate400 : EduxColors.slate500,
-                        )
-                      : EduxText.body(
-                          fontSize: 11.5,
-                          color: isDark ? EduxColors.slate400 : EduxColors.slate500,
-                        ),
-                ),
+                textBlock,
+                const SizedBox(height: 6),
+                Align(alignment: Alignment.centerRight, child: trailing),
               ],
-            ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: 8),
-            trailing,
-          ],
-        ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: textBlock),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing,
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -220,6 +235,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardPad = EduxResponsive.cardPadding(MediaQuery.sizeOf(context).width);
     final onlineScholars = widget.peers.where((p) => p.isOnline).length + 1;
 
     return Column(
@@ -227,7 +243,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
       children: [
         GlassSurface(
           borderRadius: 24,
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(cardPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -279,7 +295,11 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               const SizedBox(height: 16),
               LayoutBuilder(
                 builder: (context, c) {
-                  final cols = c.maxWidth >= 720 ? 4 : 2;
+                  final cols = c.maxWidth >= 720
+                      ? 4
+                      : c.maxWidth >= 300
+                          ? 2
+                          : 1;
                   final w = (c.maxWidth - (cols - 1) * 14) / cols;
                   return Wrap(
                     spacing: 14,
@@ -330,6 +350,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               itemCount: widget.resources.length,
               emptyLabel: 'No library materials yet.',
               isDark: isDark,
+              cardPad: cardPad,
               itemBuilder: (context, idx) {
                 final res = widget.resources[idx];
                 return _buildRowCard(
@@ -353,6 +374,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               itemCount: widget.posts.length,
               emptyLabel: 'No live community posts.',
               isDark: isDark,
+              cardPad: cardPad,
               itemBuilder: (context, idx) {
                 final post = widget.posts[idx];
                 return _buildRowCard(
@@ -377,6 +399,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               itemCount: widget.stories.length,
               emptyLabel: 'No active stories.',
               isDark: isDark,
+              cardPad: cardPad,
               itemBuilder: (context, idx) {
                 final story = widget.stories[idx];
                 return _buildRowCard(
@@ -401,6 +424,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               itemCount: widget.groups.length,
               emptyLabel: 'No study groups found.',
               isDark: isDark,
+              cardPad: cardPad,
               itemBuilder: (context, idx) {
                 final grp = widget.groups[idx];
                 return _buildRowCard(
@@ -460,7 +484,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
         const SizedBox(height: 20),
         GlassSurface(
           borderRadius: 24,
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(cardPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

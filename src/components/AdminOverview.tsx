@@ -62,14 +62,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
 
   return (
     <div className="space-y-6">
-      <section className="glass-surface rounded-3xl p-6 md:p-8 space-y-6">
+      <section className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200/70 dark:border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 flex items-center justify-center">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
               <Shield className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                 Admin Moderation Console
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -90,7 +90,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div className="p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10">
             <Users className="w-4 h-4 text-sky-600 dark:text-sky-400 mb-2" />
             <p className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
@@ -128,7 +128,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Study Materials (anonymous metadata only) */}
-        <section className="glass-surface rounded-3xl p-6 space-y-4">
+        <section className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
             Library Notes &amp; Papers
           </h2>
@@ -138,7 +138,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               return (
                 <div
                   key={res.id}
-                  className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3"
+                  className="p-3 sm:p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{res.title}</p>
@@ -185,7 +185,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </section>
 
         {/* Community Posts */}
-        <section className="glass-surface rounded-3xl p-6 space-y-4">
+        <section className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">Community Posts</h2>
           <div className="space-y-2.5 max-h-80 overflow-y-auto custom-scrollbar">
             {posts.map((post) => {
@@ -193,7 +193,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               return (
                 <div
                   key={post.id}
-                  className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3"
+                  className="p-3 sm:p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{post.userName}</p>
@@ -241,7 +241,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </section>
 
         {/* 24h Study Stories */}
-        <section className="glass-surface rounded-3xl p-6 space-y-4">
+        <section className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             Active 24h Stories ({stories.length})
@@ -252,7 +252,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               return (
                 <div
                   key={story.id}
-                  className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3"
+                  className="p-3 sm:p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{story.title}</p>
@@ -302,7 +302,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </section>
 
         {/* All Study Groups */}
-        <section className="glass-surface rounded-3xl p-6 space-y-4">
+        <section className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
             <Users className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             All Study Groups ({groups.length})
@@ -313,7 +313,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               return (
                 <div
                   key={grp.id}
-                  className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3"
+                  className="p-3 sm:p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{grp.name}</p>
@@ -364,7 +364,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
       </div>
 
       {/* Scholars Directory & Moderation Cleanup */}
-      <section className="glass-surface rounded-3xl p-6 space-y-4">
+      <section className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
             <UserX className="w-4 h-4 text-rose-600 dark:text-rose-400" />
@@ -383,7 +383,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             return (
               <div
                 key={peer.uid}
-                className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3"
+                className="p-3 sm:p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{peer.displayName}</p>

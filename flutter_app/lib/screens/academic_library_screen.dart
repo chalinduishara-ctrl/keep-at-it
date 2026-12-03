@@ -12,7 +12,9 @@ import '../data/seed_data.dart';
 import '../models/edux_models.dart';
 import '../services/api_client.dart';
 import '../services/edux_firestore_service.dart';
+import '../services/resource_downloader.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../utils/term_tests.dart';
 import '../utils/validation.dart';
 import '../widgets/edux_ui.dart';
@@ -65,6 +67,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
   String? _confirmDeleteId;
   String? _copiedId;
   String? _downloadingId;
+  final Map<String, String> _downloadedPaths = {};
 
   final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _linkTitleCtrl = TextEditingController();
@@ -190,57 +193,69 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                   ),
                 ),
               ],
-              Row(
-                children: [
-                  Expanded(
-                    child: EduxDropdown<String>(
-                      value: allPool.any((s) => s.id == selectedSubjectId)
-                          ? selectedSubjectId
-                          : allPool.first.id,
-                      isExpanded: true,
-                      items: allPool
-                          .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
-                          .toList(),
-                      onChanged: isUploading
-                          ? (_) {}
-                          : (v) {
-                              if (v != null) setModalState(() => selectedSubjectId = v);
-                            },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: EduxDropdown<ResourceCategory>(
-                      value: selectedCategory,
-                      isExpanded: true,
-                      items: const [
-                        DropdownMenuItem(
-                          value: ResourceCategory.notes,
-                          child: Text('Study Notes'),
-                        ),
-                        DropdownMenuItem(
-                          value: ResourceCategory.papers,
-                          child: Text('Papers'),
-                        ),
+              LayoutBuilder(
+                builder: (context, lc) {
+                  final subjectDrop = EduxDropdown<String>(
+                    value: allPool.any((s) => s.id == selectedSubjectId)
+                        ? selectedSubjectId
+                        : allPool.first.id,
+                    isExpanded: true,
+                    items: allPool
+                        .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
+                        .toList(),
+                    onChanged: isUploading
+                        ? (_) {}
+                        : (v) {
+                            if (v != null) setModalState(() => selectedSubjectId = v);
+                          },
+                  );
+                  final catDrop = EduxDropdown<ResourceCategory>(
+                    value: selectedCategory,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(
+                        value: ResourceCategory.notes,
+                        child: Text('Study Notes'),
+                      ),
+                      DropdownMenuItem(
+                        value: ResourceCategory.papers,
+                        child: Text('Papers'),
+                      ),
+                    ],
+                    onChanged: isUploading
+                        ? (_) {}
+                        : (v) {
+                            if (v == null) return;
+                            setModalState(() {
+                              selectedCategory = v;
+                              if (v == ResourceCategory.papers &&
+                                  (fileType == 'PDF Note' || fileType == 'Formula Sheet')) {
+                                fileType = 'Past Paper';
+                              } else if (v == ResourceCategory.notes &&
+                                  (fileType == 'Past Paper' || fileType == 'Term Test')) {
+                                fileType = 'PDF Note';
+                              }
+                            });
+                          },
+                  );
+                  if (lc.maxWidth < 360) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        subjectDrop,
+                        const SizedBox(height: 10),
+                        catDrop,
                       ],
-                      onChanged: isUploading
-                          ? (_) {}
-                          : (v) {
-                              if (v == null) return;
-                              setModalState(() {
-                                selectedCategory = v;
-                                if (v == ResourceCategory.papers &&
-                                    (fileType == 'PDF Note' || fileType == 'Formula Sheet')) {
-                                  fileType = 'Past Paper';
-                                } else if (v == ResourceCategory.notes &&
-                                    (fileType == 'Past Paper' || fileType == 'Term Test')) {
-                                  fileType = 'PDF Note';
-                                }
-                              });
-                            },
-                    ),
-                  ),
-                ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: subjectDrop),
+                      const SizedBox(width: 10),
+                      Expanded(child: catDrop),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 12),
               TextField(
@@ -254,154 +269,178 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: EduxDropdown<String>(
-                      value: fileType,
-                      isExpanded: true,
-                      items: const [
-                        'PDF Note',
-                        'Past Paper',
-                        'Term Test',
-                        'Formula Sheet',
-                        'Uploaded File',
-                      ].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
-                      onChanged: isUploading
-                          ? (_) {}
-                          : (v) {
-                              if (v == null) return;
-                              setModalState(() {
-                                fileType = v;
-                                if (v == 'Past Paper' || v == 'Term Test') {
-                                  selectedCategory = ResourceCategory.papers;
-                                } else if (v == 'PDF Note' || v == 'Formula Sheet') {
-                                  selectedCategory = ResourceCategory.notes;
-                                }
-                              });
-                            },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: isUploading
-                          ? null
-                          : () async {
-                              final picked = await openFile();
-                              if (picked == null) return;
-                              if (!RegExp(
-                                r'\.(pdf|png|jpg|jpeg|webp|txt|md|csv|doc|docx)$',
-                                caseSensitive: false,
-                              ).hasMatch(picked.name)) {
-                                setModalState(() {
-                                  error =
-                                      'Allowed formats: PDF, PNG, JPG, WEBP, TXT, MD, CSV, DOC, DOCX.';
-                                  fileName = '';
-                                  pickedBytes = null;
-                                });
-                                return;
+              LayoutBuilder(
+                builder: (context, lc) {
+                  final typeDrop = EduxDropdown<String>(
+                    value: fileType,
+                    isExpanded: true,
+                    items: const [
+                      'PDF Note',
+                      'Past Paper',
+                      'Term Test',
+                      'Formula Sheet',
+                      'Uploaded File',
+                    ].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+                    onChanged: isUploading
+                        ? (_) {}
+                        : (v) {
+                            if (v == null) return;
+                            setModalState(() {
+                              fileType = v;
+                              if (v == 'Past Paper' || v == 'Term Test') {
+                                selectedCategory = ResourceCategory.papers;
+                              } else if (v == 'PDF Note' || v == 'Formula Sheet') {
+                                selectedCategory = ResourceCategory.notes;
                               }
-                              final bytes = await picked.readAsBytes();
-                              if (bytes.isEmpty || bytes.length > 25 * 1024 * 1024) {
-                                setModalState(() {
-                                  error = 'Study file must be between 1 byte and 25 MB.';
-                                  fileName = '';
-                                  pickedBytes = null;
-                                });
-                                return;
-                              }
+                            });
+                          },
+                  );
+                  final attachBtn = InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: isUploading
+                        ? null
+                        : () async {
+                            final picked = await openFile();
+                            if (picked == null) return;
+                            if (!RegExp(
+                              r'\.(pdf|png|jpg|jpeg|webp|txt|md|csv|doc|docx)$',
+                              caseSensitive: false,
+                            ).hasMatch(picked.name)) {
                               setModalState(() {
-                                error = '';
-                                pickedBytes = bytes;
-                                fileName = picked.name;
-                                if (titleCtrl.text.trim().isEmpty) {
-                                  titleCtrl.text =
-                                      picked.name.replaceAll(RegExp(r'\.[^/.]+$'), '');
-                                }
-                                if (RegExp(r'\.(txt|md|csv)$', caseSensitive: false)
-                                    .hasMatch(picked.name)) {
-                                  final decoded = utf8.decode(bytes, allowMalformed: true);
-                                  contentCtrl.text =
-                                      decoded.substring(0, math.min(6000, decoded.length));
-                                } else if (contentCtrl.text.trim().isEmpty) {
-                                  contentCtrl.text =
-                                      'Attached file: ${picked.name} (${(bytes.length / 1024).round().clamp(1, 99999)} KB).\n\nAdd key notes or formulas here.';
-                                }
+                                error =
+                                    'Allowed formats: PDF, PNG, JPG, WEBP, TXT, MD, CSV, DOC, DOCX.';
+                                fileName = '';
+                                pickedBytes = null;
                               });
-                            },
-                      child: DashedBorderBox(
-                        color: isDark
-                            ? EduxColors.sky400.withOpacity(0.45)
-                            : EduxColors.sky300,
-                        borderRadius: 14,
-                        child: Container(
-                          height: 46,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          alignment: Alignment.center,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.attach_file_rounded,
-                                size: 16,
-                                color: isDark ? EduxColors.sky300 : EduxColors.sky700,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  fileName.isEmpty ? 'Attach PDF / File' : fileName,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: EduxText.body(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark ? EduxColors.sky300 : EduxColors.sky700,
-                                  ),
+                              return;
+                            }
+                            final bytes = await picked.readAsBytes();
+                            if (bytes.isEmpty || bytes.length > 25 * 1024 * 1024) {
+                              setModalState(() {
+                                error = 'Study file must be between 1 byte and 25 MB.';
+                                fileName = '';
+                                pickedBytes = null;
+                              });
+                              return;
+                            }
+                            setModalState(() {
+                              error = '';
+                              pickedBytes = bytes;
+                              fileName = picked.name;
+                              if (titleCtrl.text.trim().isEmpty) {
+                                titleCtrl.text =
+                                    picked.name.replaceAll(RegExp(r'\.[^/.]+$'), '');
+                              }
+                              if (RegExp(r'\.(txt|md|csv)$', caseSensitive: false)
+                                  .hasMatch(picked.name)) {
+                                final decoded = utf8.decode(bytes, allowMalformed: true);
+                                contentCtrl.text =
+                                    decoded.substring(0, math.min(6000, decoded.length));
+                              } else if (contentCtrl.text.trim().isEmpty) {
+                                contentCtrl.text =
+                                    'Attached file: ${picked.name} (${(bytes.length / 1024).round().clamp(1, 99999)} KB).\n\nAdd key notes or formulas here.';
+                              }
+                            });
+                          },
+                    child: DashedBorderBox(
+                      color: isDark
+                          ? EduxColors.sky400.withOpacity(0.45)
+                          : EduxColors.sky300,
+                      borderRadius: 14,
+                      child: Container(
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.attach_file_rounded,
+                              size: 16,
+                              color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                fileName.isEmpty ? 'Attach PDF / File' : fileName,
+                                overflow: TextOverflow.ellipsis,
+                                style: EduxText.body(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? EduxColors.sky300 : EduxColors.sky700,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  );
+                  if (lc.maxWidth < 360) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        typeDrop,
+                        const SizedBox(height: 10),
+                        attachBtn,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: typeDrop),
+                      const SizedBox(width: 10),
+                      Expanded(child: attachBtn),
+                    ],
+                  );
+                },
               ),
               if (selectedCategory == ResourceCategory.papers && fileType == 'Term Test') ...[
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: EduxDropdown<int>(
-                        value: selectedGrade,
-                        isExpanded: true,
-                        items: allSchoolGrades
-                            .map((g) => DropdownMenuItem(value: g, child: Text('Grade $g')))
-                            .toList(),
-                        onChanged: isUploading
-                            ? (_) {}
-                            : (v) {
-                                if (v != null) setModalState(() => selectedGrade = v);
-                              },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: EduxDropdown<int>(
-                        value: selectedTerm,
-                        isExpanded: true,
-                        items: termNumbers
-                            .map((t) => DropdownMenuItem(value: t, child: Text(formatTermLabel(t))))
-                            .toList(),
-                        onChanged: isUploading
-                            ? (_) {}
-                            : (v) {
-                                if (v != null) setModalState(() => selectedTerm = v);
-                              },
-                      ),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, lc) {
+                    final gradeDrop = EduxDropdown<int>(
+                      value: selectedGrade,
+                      isExpanded: true,
+                      items: allSchoolGrades
+                          .map((g) => DropdownMenuItem(value: g, child: Text('Grade $g')))
+                          .toList(),
+                      onChanged: isUploading
+                          ? (_) {}
+                          : (v) {
+                              if (v != null) setModalState(() => selectedGrade = v);
+                            },
+                    );
+                    final termDrop = EduxDropdown<int>(
+                      value: selectedTerm,
+                      isExpanded: true,
+                      items: termNumbers
+                          .map((t) => DropdownMenuItem(value: t, child: Text(formatTermLabel(t))))
+                          .toList(),
+                      onChanged: isUploading
+                          ? (_) {}
+                          : (v) {
+                              if (v != null) setModalState(() => selectedTerm = v);
+                            },
+                    );
+                    if (lc.maxWidth < 340) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          gradeDrop,
+                          const SizedBox(height: 10),
+                          termDrop,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: gradeDrop),
+                        const SizedBox(width: 10),
+                        Expanded(child: termDrop),
+                      ],
+                    );
+                  },
                 ),
               ],
               const SizedBox(height: 12),
@@ -424,14 +463,17 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  EduxSecondaryButton(
-                    onPressed: isUploading ? null : () => Navigator.of(ctx).pop(),
-                    label: 'Cancel',
-                  ),
-                  const SizedBox(width: 10),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    EduxSecondaryButton(
+                      onPressed: isUploading ? null : () => Navigator.of(ctx).pop(),
+                      label: 'Cancel',
+                    ),
                   EduxPrimaryButton(
                     onPressed: isUploading
                         ? null
@@ -574,6 +616,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                   ),
                 ],
               ),
+            ),
             ],
           );
         },
@@ -590,43 +633,37 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
     void Function(String msg)? onModalError,
   }) async {
     if (_downloadingId == res.id) return;
+
+    final granted = await ResourceDownloader.ensureStorageAccess(context);
+    if (!granted) {
+      const deniedMsg =
+          'Storage permission is required to save study files onto your device.';
+      if (onModalError != null) {
+        onModalError(deniedMsg);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(deniedMsg)),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
     setState(() => _downloadingId = res.id);
     try {
       final fileKey = EduxFirestoreService.extractResourceAttachmentKey(res.content);
+      Uint8List bytes;
+      String targetFileName;
+      String mimeType;
+
       if (fileKey != null && fileKey.isNotEmpty) {
         final resolved = await EduxApiClient.resolveResourceDownload(
           fileKey,
           res.fileName ?? '${res.title}.pdf',
         );
-        if (resolved.externalUrl != null && resolved.externalUrl!.isNotEmpty) {
-          final uri = Uri.tryParse(resolved.externalUrl!);
-          if (uri == null ||
-              !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-            throw Exception('Unable to launch download link.');
-          }
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Downloading ${resolved.fileName}...')),
-            );
-          }
-        } else if (resolved.bytes != null && resolved.bytes!.isNotEmpty) {
-          final saveLocation = await getSaveLocation(suggestedName: resolved.fileName);
-          if (saveLocation != null) {
-            final xf = XFile.fromData(
-              resolved.bytes!,
-              mimeType: resolved.contentType,
-              name: resolved.fileName,
-            );
-            await xf.saveTo(saveLocation.path);
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Saved ${resolved.fileName}')),
-              );
-            }
-          }
-        } else {
-          throw Exception('Unable to download study file.');
-        }
+        bytes = resolved.bytes;
+        targetFileName = resolved.fileName;
+        mimeType = resolved.contentType;
       } else {
         final cleanBody = EduxFirestoreService.stripResourceAttachmentMarker(res.content);
         final textPayload = '${res.title}\n\n$cleanBody\n';
@@ -634,36 +671,43 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
             .replaceAll(RegExp(r'\.[^/.]+$'), '')
             .replaceAll(RegExp(r'[^a-zA-Z0-9._-]+'), '-')
             .replaceAll(RegExp(r'^-+|-+$'), '');
-        final suggested = '${safeBase.isEmpty ? 'study-material' : safeBase}.txt';
-        var savedViaDialog = false;
-        try {
-          final saveLocation = await getSaveLocation(suggestedName: suggested);
-          if (saveLocation != null) {
-            final xf = XFile.fromData(
-              Uint8List.fromList(utf8.encode(textPayload)),
-              mimeType: 'text/plain',
-              name: suggested,
-            );
-            await xf.saveTo(saveLocation.path);
-            savedViaDialog = true;
-          }
-        } catch (_) {
-          savedViaDialog = false;
-        }
-        if (!savedViaDialog) {
-          await Clipboard.setData(ClipboardData(text: textPayload));
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Study note copied to clipboard.'),
-              ),
-            );
-          }
-        } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Saved $suggested')),
-          );
-        }
+        targetFileName = '${safeBase.isEmpty ? 'study-material' : safeBase}.txt';
+        bytes = Uint8List.fromList(utf8.encode(textPayload));
+        mimeType = 'text/plain';
+      }
+
+      if (!mounted) return;
+      final saved = await ResourceDownloader.saveBytesToDevice(
+        context: context,
+        bytes: bytes,
+        fileName: targetFileName,
+        mimeType: mimeType,
+      );
+      if (saved.cancelled) return;
+
+      if (saved.filePath != null && saved.filePath!.isNotEmpty) {
+        _downloadedPaths[res.id] = saved.filePath!;
+      }
+
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Saved ${saved.fileName} to ${saved.displayLocation}'),
+            action: (saved.canOpenInApp && saved.filePath != null)
+                ? SnackBarAction(
+                    label: 'Open',
+                    onPressed: () {
+                      ResourceDownloader.openSavedFile(
+                        saved.filePath!,
+                        mimeType: mimeType,
+                      );
+                    },
+                  )
+                : null,
+          ),
+        );
       }
     } catch (err) {
       final msg = err.toString().replaceFirst('Exception: ', '');
@@ -767,6 +811,14 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                 spacing: 10,
                 runSpacing: 8,
                 children: [
+                  if (_downloadedPaths[res.id] != null)
+                    EduxSecondaryButton(
+                      onPressed: () {
+                        ResourceDownloader.openSavedFile(_downloadedPaths[res.id]!);
+                      },
+                      icon: Icons.folder_open_rounded,
+                      label: 'Open Saved File',
+                    ),
                   EduxSecondaryButton(
                     onPressed: isDownloading
                         ? null
@@ -784,7 +836,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                         : Icons.download_rounded,
                     label: isDownloading
                         ? 'Downloading...'
-                        : (hasAttachment ? 'Download File' : 'Save Note'),
+                        : (hasAttachment ? 'Save to Device' : 'Save Note'),
                   ),
                   EduxSecondaryButton(
                     onPressed: () async {
@@ -838,6 +890,8 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final cardPad = EduxResponsive.cardPadding(screenW);
     final base = _level == StudyLevel.ol ? olSubjects : alSubjects;
     final selectedSet = widget.selectedSubjectIds.toSet();
     final mine = selectedSet.isEmpty
@@ -920,7 +974,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
         if (_selectedSubject == null || _showLinksPanel)
           GlassSurface(
             borderRadius: 24,
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -930,8 +984,10 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
                       children: [
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -956,7 +1012,6 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(width: 12),
                         EduxSegmentedControl<StudyLevel>(
                           value: _level,
                           options: const [
@@ -1005,55 +1060,81 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  children: [
-                    if (_showLinksPanel) ...[
-                      EduxSecondaryButton(
-                        onPressed: () => setState(() {
-                          _showLinksPanel = false;
-                          _selectedSubject = null;
-                          _selectedTermSlot = null;
-                        }),
-                        icon: Icons.arrow_back_rounded,
-                        label: 'Back',
-                        height: 46,
+                LayoutBuilder(
+                  builder: (context, lc) {
+                    final searchField = TextField(
+                      controller: _searchCtrl,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: _showLinksPanel
+                            ? 'Search saved lecture links or portals...'
+                            : 'Search ${_category == ResourceCategory.notes ? 'study notes' : 'past papers'} across subjects...',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                        suffixIcon: q.isNotEmpty
+                            ? IconButton(
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() {});
+                                },
+                                icon: const Icon(Icons.close_rounded, size: 17),
+                              )
+                            : null,
                       ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: TextField(
-                        controller: _searchCtrl,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          hintText: _showLinksPanel
-                              ? 'Search saved lecture links or portals...'
-                              : 'Search ${_category == ResourceCategory.notes ? 'study notes' : 'past papers'} across subjects...',
-                          prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                          suffixIcon: q.isNotEmpty
-                              ? IconButton(
-                                  onPressed: () {
-                                    _searchCtrl.clear();
-                                    setState(() {});
-                                  },
-                                  icon: const Icon(Icons.close_rounded, size: 17),
-                                )
-                              : null,
-                        ),
+                    );
+                    final uploadBtn = EduxPrimaryButton(
+                      onPressed: () => _openUploadModal(
+                        displayedSubjects.first,
+                        presetSlot: _selectedTermSlot,
                       ),
-                    ),
-                    if (!_showLinksPanel) ...[
-                      const SizedBox(width: 8),
-                      EduxPrimaryButton(
-                        onPressed: () => _openUploadModal(
-                          displayedSubjects.first,
-                          presetSlot: _selectedTermSlot,
-                        ),
-                        icon: Icons.upload_file_rounded,
-                        label: _category == ResourceCategory.papers ? 'Upload Paper' : 'Upload Note',
-                        height: 46,
-                      ),
-                    ],
-                  ],
+                      icon: Icons.upload_file_rounded,
+                      label: _category == ResourceCategory.papers ? 'Upload Paper' : 'Upload Note',
+                      fullWidth: lc.maxWidth < 340,
+                      height: 46,
+                    );
+                    final backBtn = EduxSecondaryButton(
+                      onPressed: () => setState(() {
+                        _showLinksPanel = false;
+                        _selectedSubject = null;
+                        _selectedTermSlot = null;
+                      }),
+                      icon: Icons.arrow_back_rounded,
+                      label: 'Back',
+                      height: 46,
+                    );
+
+                    if (lc.maxWidth < 430) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          searchField,
+                          if (_showLinksPanel || !_showLinksPanel) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (_showLinksPanel) backBtn,
+                                if (!_showLinksPanel) uploadBtn,
+                              ],
+                            ),
+                          ],
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        if (_showLinksPanel) ...[
+                          backBtn,
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(child: searchField),
+                        if (!_showLinksPanel) ...[
+                          const SizedBox(width: 8),
+                          uploadBtn,
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -1062,14 +1143,9 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
           GlassSurface(
             borderRadius: 20,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+            child: LayoutBuilder(
+              builder: (context, lc) {
+                final backAndTitle = Row(
                   children: [
                     EduxSecondaryButton(
                       onPressed: () {
@@ -1096,8 +1172,8 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                           : 'All Subjects',
                       height: 38,
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(
+                    const SizedBox(width: 10),
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1110,7 +1186,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                                 : '${_selectedSubject!.name} · ${_category == ResourceCategory.notes ? 'Notes' : 'Papers'}',
                             overflow: TextOverflow.ellipsis,
                             style: EduxText.display(
-                              fontSize: 17,
+                              fontSize: 16.5,
                               fontWeight: FontWeight.w800,
                               color: isDark ? Colors.white : EduxColors.slate900,
                             ),
@@ -1131,17 +1207,38 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                       ),
                     ),
                   ],
-                ),
-                EduxPrimaryButton(
+                );
+                final uploadBtn = EduxPrimaryButton(
                   onPressed: () => _openUploadModal(
                     _selectedSubject ?? displayedSubjects.first,
                     presetSlot: _selectedTermSlot,
                   ),
                   icon: Icons.upload_file_rounded,
                   label: _category == ResourceCategory.papers ? 'Upload Paper' : 'Upload Note',
+                  fullWidth: lc.maxWidth < 340,
                   height: 38,
-                ),
-              ],
+                );
+                if (lc.maxWidth < 560) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      backAndTitle,
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: uploadBtn,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: backAndTitle),
+                    const SizedBox(width: 12),
+                    uploadBtn,
+                  ],
+                );
+              },
             ),
           ),
 
@@ -1150,7 +1247,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
         if (_showLinksPanel)
           GlassSurface(
             borderRadius: 24,
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1204,23 +1301,29 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                           runSpacing: 10,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            EduxDropdown<String>(
-                              value: safeLinkSubject,
-                              items: ['General', ...orderedSubjects.map((s) => s.name)]
-                                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                                  .toList(),
-                              onChanged: (v) {
-                                if (v != null) setState(() => _linkSubject = v);
-                              },
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 240),
+                              child: EduxDropdown<String>(
+                                value: safeLinkSubject,
+                                items: ['General', ...orderedSubjects.map((s) => s.name)]
+                                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) setState(() => _linkSubject = v);
+                                },
+                              ),
                             ),
-                            EduxDropdown<String>(
-                              value: _linkPlatform,
-                              items: const ['YouTube', 'Drive PDF', 'Article', 'Other']
-                                  .map((p) => DropdownMenuItem(value: p, child: Text(p)))
-                                  .toList(),
-                              onChanged: (v) {
-                                if (v != null) setState(() => _linkPlatform = v);
-                              },
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 200),
+                              child: EduxDropdown<String>(
+                                value: _linkPlatform,
+                                items: const ['YouTube', 'Drive PDF', 'Article', 'Other']
+                                    .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) setState(() => _linkPlatform = v);
+                                },
+                              ),
                             ),
                             EduxPrimaryButton(
                               onPressed: _addBookmark,
@@ -1342,18 +1445,18 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
           )
         else ...[
           if (_selectedSubject == null && q.isEmpty) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Flexible(
-                  child: Text(
-                    'Your ${_category == ResourceCategory.notes ? 'Notes' : 'Past Papers'} Subjects (${displayedSubjects.length})',
-                    overflow: TextOverflow.ellipsis,
-                    style: EduxText.display(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? EduxColors.slate200 : EduxColors.slate700,
-                    ),
+                Text(
+                  'Your ${_category == ResourceCategory.notes ? 'Notes' : 'Past Papers'} Subjects (${displayedSubjects.length})',
+                  style: EduxText.display(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? EduxColors.slate200 : EduxColors.slate700,
                   ),
                 ),
                 if (mine.isNotEmpty && others.isNotEmpty)
@@ -1370,7 +1473,13 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
             const SizedBox(height: 10),
             LayoutBuilder(
               builder: (context, c) {
-                final cols = c.maxWidth >= 820 ? 4 : c.maxWidth >= 560 ? 3 : 2;
+                final cols = c.maxWidth >= 820
+                    ? 4
+                    : c.maxWidth >= 560
+                        ? 3
+                        : c.maxWidth >= 330
+                            ? 2
+                            : 1;
                 final w = (c.maxWidth - (cols - 1) * 12) / cols;
                 return Wrap(
                   spacing: 12,
@@ -1491,18 +1600,18 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
 
           // Term Test Grades & Clickable 1st/2nd/3rd Term Slots
           if (inTermOverview) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Flexible(
-                  child: Text(
-                    'Term Test Papers (${visibleTermGrades.length} ${visibleTermGrades.length == 1 ? 'Grade' : 'Grades'})',
-                    overflow: TextOverflow.ellipsis,
-                    style: EduxText.display(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? EduxColors.slate200 : EduxColors.slate700,
-                    ),
+                Text(
+                  'Term Test Papers (${visibleTermGrades.length} ${visibleTermGrades.length == 1 ? 'Grade' : 'Grades'})',
+                  style: EduxText.display(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? EduxColors.slate200 : EduxColors.slate700,
                   ),
                 ),
                 TextButton.icon(
@@ -1526,7 +1635,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: GlassSurface(
                   borderRadius: 20,
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(cardPad),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1730,7 +1839,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: GlassSurface(
                     borderRadius: 20,
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(cardPad),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1784,12 +1893,17 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            Text(
-                              item.fileName ?? 'Open Study Library',
-                              overflow: TextOverflow.ellipsis,
-                              style: EduxText.body(
-                                fontSize: 12,
-                                color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: math.max(160.0, screenW - 80),
+                              ),
+                              child: Text(
+                                item.fileName ?? 'Open Study Library',
+                                overflow: TextOverflow.ellipsis,
+                                style: EduxText.body(
+                                  fontSize: 12,
+                                  color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                                ),
                               ),
                             ),
                             Wrap(

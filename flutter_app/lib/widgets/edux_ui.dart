@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 
 /// Frosted adaptive modal container:
 /// - On mobile (< 600px), renders as a crisp top-rounded bottom sheet with keyboard inset support.
@@ -19,6 +20,10 @@ class EduxGlassDialog {
     EdgeInsetsGeometry contentPadding = const EdgeInsets.fromLTRB(22, 18, 22, 20),
   }) {
     final screenW = MediaQuery.sizeOf(context).width;
+    final resolvedPadding = screenW < 360 &&
+            contentPadding == const EdgeInsets.fromLTRB(22, 18, 22, 20)
+        ? const EdgeInsets.fromLTRB(16, 14, 16, 16)
+        : contentPadding;
     if (screenW < 600) {
       return showModalBottomSheet<T>(
         context: context,
@@ -28,7 +33,7 @@ class EduxGlassDialog {
           title: title,
           subtitle: subtitle,
           icon: icon,
-          contentPadding: contentPadding,
+          contentPadding: resolvedPadding,
           actions: actions,
           child: child,
         ),
@@ -41,17 +46,17 @@ class EduxGlassDialog {
       builder: (ctx) => Dialog(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        insetPadding: const EdgeInsets.all(24),
+        insetPadding: EduxResponsive.dialogInsetPadding(ctx),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: maxWidth,
-            maxHeight: MediaQuery.sizeOf(ctx).height * 0.88,
+            maxHeight: EduxResponsive.maxDialogHeight(ctx),
           ),
           child: _EduxDialogCard(
             title: title,
             subtitle: subtitle,
             icon: icon,
-            contentPadding: contentPadding,
+            contentPadding: resolvedPadding,
             actions: actions,
             child: child,
           ),
@@ -81,8 +86,12 @@ class _EduxSheetScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final size = MediaQuery.sizeOf(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final maxH = MediaQuery.sizeOf(context).height * 0.90;
+    final maxH = math.min(
+      size.height * 0.90,
+      math.max(240.0, size.height - bottomInset - 16.0),
+    );
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -223,8 +232,9 @@ class _ModalHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 360;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+      padding: EdgeInsets.fromLTRB(compact ? 16 : 20, 12, compact ? 10 : 14, 12),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -316,8 +326,10 @@ class _ModalFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 360;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(compact ? 16 : 20, 12, compact ? 16 : 20, 16),
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(
@@ -327,14 +339,12 @@ class _ModalFooter extends StatelessWidget {
           ),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Flexible(child: actions[i]),
-          ],
-        ],
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 10,
+        runSpacing: 8,
+        children: actions,
       ),
     );
   }
@@ -372,6 +382,7 @@ class EduxSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final compact = MediaQuery.sizeOf(context).width < 360;
     final track = Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -395,7 +406,10 @@ class EduxSegmentedControl<T> extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 8 : 12,
+                vertical: 8,
+              ),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
                 color: active

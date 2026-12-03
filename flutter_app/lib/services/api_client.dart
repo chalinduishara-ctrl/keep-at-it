@@ -43,14 +43,12 @@ class UploadedResourceFile {
 }
 
 class ResourceDownloadResolution {
-  final String? externalUrl;
-  final Uint8List? bytes;
+  final Uint8List bytes;
   final String fileName;
   final String contentType;
 
   const ResourceDownloadResolution({
-    this.externalUrl,
-    this.bytes,
+    required this.bytes,
     required this.fileName,
     required this.contentType,
   });
@@ -61,6 +59,56 @@ class EduxApiClient {
     'DO_AT_IT_API_BASE_URL',
     defaultValue: 'https://keep-at-it.onrender.com',
   );
+
+  static String normalizeDownloadFileName(String rawName, String contentType) {
+    final cleaned = rawName
+        .split(RegExp(r'[/\\]'))
+        .last
+        .replaceAll(RegExp(r'[\x00-\x1F<>:"|?*]'), '')
+        .trim();
+    var base = cleaned.isEmpty ? 'study-material' : cleaned;
+    final lowerCt = contentType.toLowerCase();
+    final hasExtension = RegExp(r'\.[a-zA-Z0-9]{1,8}$').hasMatch(base);
+    if (!hasExtension) {
+      if (lowerCt.contains('application/pdf')) {
+        base = '$base.pdf';
+      } else if (lowerCt.contains('text/plain')) {
+        base = '$base.txt';
+      } else if (lowerCt.contains('image/png')) {
+        base = '$base.png';
+      } else if (lowerCt.contains('image/jpeg')) {
+        base = '$base.jpg';
+      }
+    }
+    return base;
+  }
+
+  static String _extractFileNameFromHeaders(
+    Map<String, String> headers,
+    String fallbackFileName,
+    String contentType,
+  ) {
+    final disposition = headers['content-disposition'] ?? '';
+    final utf8Match = RegExp(
+      r"filename\*=UTF-8''([^;]+)",
+      caseSensitive: false,
+    ).firstMatch(disposition);
+    if (utf8Match != null) {
+      final decoded = Uri.decodeComponent(utf8Match.group(1) ?? '').trim();
+      if (decoded.isNotEmpty) {
+        return normalizeDownloadFileName(decoded, contentType);
+      }
+    }
+    final plainMatch = RegExp(
+      r'filename="?([^";]+)"?',
+      caseSensitive: false,
+    ).firstMatch(disposition);
+    final resolved = plainMatch?.group(1)?.trim();
+    if (resolved != null && resolved.isNotEmpty) {
+      return normalizeDownloadFileName(resolved, contentType);
+    }
+    return normalizeDownloadFileName(fallbackFileName, contentType);
+  }
 
   static Future<void> warmBackendConnection() async {
     try {
@@ -207,43 +255,13 @@ class EduxApiClient {
     );
   }
 
-  static Future<String> getResourceDownloadUrl(String fileKey) async {
-    if (fileKey.trim().isEmpty) {
-      throw BackendValidationError('No downloadable file attached.', 400);
-    }
-    final data = await _fetchWithAuth(
-      '/api/v1/resources/download-ticket',
-      method: 'POST',
-      body: {'key': fileKey},
-    );
-    final downloadPath = data['downloadPath']?.toString() ?? '';
-    if (downloadPath.isEmpty) {
-      throw BackendValidationError('Unable to generate study file download link.', 500);
-    }
-    if (downloadPath.startsWith('http://') || downloadPath.startsWith('https://')) {
-      return downloadPath;
-    }
-    return '$baseUrl$downloadPath';
-  }
-
   static Future<ResourceDownloadResolution> resolveResourceDownload(
     String fileKey,
     String fallbackFileName,
   ) async {
-    try {
-      final ticketUrl = await getResourceDownloadUrl(fileKey);
-      return ResourceDownloadResolution(
-        externalUrl: ticketUrl,
-        fileName: fallbackFileName,
-        contentType: 'application/octet-stream',
-      );
-    } on BackendValidationError catch (err) {
-      // Fallback for older backend instances where /download-ticket is not deployed yet
-      if (err.status != 404 || err.message.toLowerCase().contains('study file not found')) {
-        rethrow;
-      }
+    if (fileKey.trim().isEmpty) {
+      throw BackendValidationError('No downloadable file attached.', 400);
     }
-
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       throw BackendValidationError('Not signed in.', 401);
@@ -255,7 +273,7 @@ class EduxApiClient {
     Future<http.Response> fetchFile(String bearerToken) {
       return http
           .get(uri, headers: {'Authorization': 'Bearer $bearerToken'})
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 120));
     }
 
     var token = await user.getIdToken();
@@ -285,24 +303,53 @@ class EduxApiClient {
       throw BackendValidationError(errMsg, res.statusCode);
     }
 
+    // If the server responded with a redirectUrl JSON payload (e.g., public R2 CDN),
+    // fetch the file bytes directly inside the app rather than opening an external website.
     if (contentType.toLowerCase().contains('application/json') && res.body.isNotEmpty) {
       final decoded = jsonDecode(res.body);
       if (decoded is Map && decoded['redirectUrl'] != null) {
+        final targetUrl = decoded['redirectUrl'].toString();
+        final targetUri = Uri.tryParse(targetUrl);
+        if (targetUri == null) {
+          throw BackendValidationError('Invalid study file download location.', 500);
+        }
+        final directRes = await http.get(targetUri).timeout(const Duration(seconds: 120));
+        if (directRes.statusCode < 200 || directRes.statusCode >= 300) {
+          throw BackendValidationError(
+            'Unable to download study file (${directRes.statusCode}).',
+            directRes.statusCode,
+          );
+        }
+        if (directRes.bodyBytes.isEmpty) {
+          throw BackendValidationError('Downloaded study file is empty.', 500);
+        }
+        final directCt =
+            directRes.headers['content-type'] ?? 'application/octet-stream';
+        final preferredName =
+            decoded['fileName']?.toString() ?? fallbackFileName;
         return ResourceDownloadResolution(
-          externalUrl: decoded['redirectUrl'].toString(),
-          fileName: decoded['fileName']?.toString() ?? fallbackFileName,
-          contentType: contentType,
+          bytes: directRes.bodyBytes,
+          fileName: _extractFileNameFromHeaders(
+            directRes.headers,
+            preferredName,
+            directCt,
+          ),
+          contentType: directCt,
         );
       }
     }
 
-    final disposition = res.headers['content-disposition'] ?? '';
-    final match = RegExp(r'filename="?([^";]+)"?', caseSensitive: false).firstMatch(disposition);
-    final resolvedName = match?.group(1)?.trim();
+    if (res.bodyBytes.isEmpty) {
+      throw BackendValidationError('Downloaded study file is empty.', 500);
+    }
 
     return ResourceDownloadResolution(
       bytes: res.bodyBytes,
-      fileName: (resolvedName != null && resolvedName.isNotEmpty) ? resolvedName : fallbackFileName,
+      fileName: _extractFileNameFromHeaders(
+        res.headers,
+        fallbackFileName,
+        contentType,
+      ),
       contentType: contentType,
     );
   }

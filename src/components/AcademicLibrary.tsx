@@ -465,7 +465,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
       {!selectedSubject || showLinksPanel ? (
         <div className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-center justify-between sm:justify-start gap-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 sm:gap-3 min-w-0">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-sky-700 dark:text-sky-300">
                   {level === 'ol' ? 'G.C.E. Ordinary Level' : 'G.C.E. Advanced Level'}
@@ -818,7 +818,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
                 {displayedSubjects.map((sub) => {
                   const activeCount = resources.filter(
                     (r) => r.level === level && r.category === category && r.subjectId === sub.id
@@ -837,7 +837,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                         setPaperMode('term');
                         setShowMoreGrades(false);
                       }}
-                      className="glass-surface text-left rounded-2xl p-4 hover:border-sky-300 dark:hover:border-sky-400/50 transition-all active:scale-[0.98] cursor-pointer space-y-2"
+                      className="glass-surface text-left rounded-2xl p-3.5 sm:p-4 hover:border-sky-300 dark:hover:border-sky-400/50 transition-all active:scale-[0.98] cursor-pointer space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-300">
@@ -1211,18 +1211,18 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="glass-surface-strong w-full sm:max-w-2xl max-h-[88vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden"
+            className="glass-surface-strong w-full sm:max-w-2xl max-h-[90dvh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden"
           >
-            <div className="px-5 py-4 sm:px-6 border-b border-slate-200/80 dark:border-sky-500/20 flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/80 dark:border-sky-500/20 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   {viewingResource.subjectName} · {viewingResource.fileType}
                 </p>
                 <h3 id="reader-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">
                   {viewingResource.title}
                 </h3>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   disabled={downloadingResourceId === viewingResource.id}
@@ -1288,11 +1288,11 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
           <form
             onSubmit={handleCreateResource}
             onClick={(e) => e.stopPropagation()}
-            className="glass-surface-strong w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar"
+            className="glass-surface-strong w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto custom-scrollbar"
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 id="upload-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 id="upload-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">
                   Upload{' '}
                   {uploadCategory === 'notes'
                     ? 'Study Note'
@@ -1302,7 +1302,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                         ? 'A/L Exam Paper'
                         : 'O/L Paper'}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   {(subjects.find((s) => s.id === uploadSubjectId) ?? selectedSubject ?? displayedSubjects[0] ?? subjects[0]).name} ·{' '}
                   {uploadCategory === 'notes'
                     ? 'Notes'
@@ -1317,7 +1317,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 type="button"
                 onClick={() => setShowUploadModal(false)}
                 aria-label="Close upload dialog"
-                className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1329,7 +1329,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="res-subject" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Subject
@@ -1385,7 +1385,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="res-type" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Format
@@ -1446,7 +1446,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
             )}
 
             {uploadCategory === 'papers' && uploadFileType === 'Term Test' && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="res-grade" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Grade
@@ -1513,7 +1513,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={isUploadingResource}

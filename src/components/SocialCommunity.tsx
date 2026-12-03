@@ -258,7 +258,7 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
   return (
     <div className="space-y-6">
       {toastMessage && (
-        <div className="fixed bottom-20 md:bottom-6 right-6 z-50 glass-surface-strong rounded-2xl px-4 py-3 text-xs font-semibold text-slate-900 dark:text-slate-100 shadow-lg">
+        <div className="fixed bottom-20 lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 glass-surface-strong rounded-2xl px-4 py-3 text-xs font-semibold text-slate-900 dark:text-slate-100 shadow-lg text-center sm:text-left">
           {toastMessage}
         </div>
       )}
@@ -394,7 +394,7 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
               const isPostOwner = post.userId === profile.uid;
               return (
                 <article key={post.id} className="glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-3.5 sm:space-y-4">
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <ScholarAvatar name={post.userName} photoURL={getAvatarPhoto(post.userId)} size="md" />
                       <div className="min-w-0">
@@ -562,7 +562,7 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
         </div>
 
         {/* Peer Recommendations Sidebar */}
-        <aside className="lg:col-span-4 glass-surface rounded-3xl p-6 space-y-4">
+        <aside className="lg:col-span-4 glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Study Peers</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">Scholars in related O/L and A/L streams</p>
@@ -574,7 +574,7 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
               return (
                 <div
                   key={peer.uid}
-                  className="p-3 rounded-2xl bg-white/65 dark:bg-slate-900/55 border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-3"
+                  className="p-3 rounded-2xl bg-white/65 dark:bg-slate-900/55 border border-slate-200/70 dark:border-slate-700/60 flex flex-wrap min-[380px]:flex-nowrap items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <button
                     type="button"
@@ -625,17 +625,17 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
           onClick={() => setActiveStory(null)}
           className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
         >
-          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl overflow-hidden">
+          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl overflow-x-hidden">
             <div className="p-4 border-b border-slate-200/80 dark:border-slate-700/70 space-y-3">
               <div className="h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div className="h-full bg-sky-600 dark:bg-sky-400 transition-all duration-100" style={{ width: `${storyProgress}%` }} />
               </div>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <ScholarAvatar name={activeStory.userName} photoURL={getAvatarPhoto(activeStory.userId)} size="sm" />
-                  <div>
-                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{activeStory.userName}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{activeStory.userName}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                       {activeStory.userStream} · {formatRelativeTime(activeStory.createdAt)}
                     </p>
                   </div>
@@ -731,7 +731,7 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
           onClick={() => setShowAddStory(false)}
           className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <form onSubmit={handleSubmitStory} onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-4">
+          <form onSubmit={handleSubmitStory} onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="add-story-title" className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Publish 24h Study Story
@@ -800,7 +800,7 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
           onClick={() => setSelectedPeer(null)}
           className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl p-6 space-y-5">
+          <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-3xl p-5 sm:p-6 space-y-5">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3.5">
                 <ScholarAvatar name={selectedPeer.displayName} photoURL={selectedPeer.photoURL} size="lg" online={selectedPeer.isOnline} />

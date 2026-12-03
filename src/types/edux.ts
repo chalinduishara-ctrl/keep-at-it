@@ -14,6 +14,9 @@ export interface UserProfile {
   studyLevel?: StudyLevel;
   selectedSubjects?: string[];
   onboardingCompleted?: boolean;
+  termsAccepted?: boolean;
+  termsAcceptedAt?: string;
+  termsVersion?: string;
   stream: string;
   bio: string;
   totalStudyMinutes: number;
@@ -60,6 +63,7 @@ export interface StudyResource {
   createdAt: string;
   fileType: 'PDF Note' | 'Past Paper' | 'Term Test' | 'Formula Sheet' | 'Uploaded File';
   fileName?: string;
+  fileDataUrl?: string;
   grade?: number;
   term?: TermNumber;
 }

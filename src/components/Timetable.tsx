@@ -157,13 +157,13 @@ export const Timetable: React.FC<TimetableProps> = ({
         </div>
 
         {/* Mobile Day Selector */}
-        <div className="mt-5 grid grid-cols-7 md:hidden p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10 gap-1">
+        <div className="mt-5 grid grid-cols-7 md:hidden p-1 rounded-xl bg-sky-50/90 dark:bg-slate-950/65 border border-sky-200/80 dark:border-white/10 gap-0.5 min-[360px]:gap-1">
           {DAYS.map((day) => (
             <button
               key={day}
               type="button"
               onClick={() => setSelectedDayMobile(day)}
-              className={`min-h-[40px] py-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[40px] py-2 px-0.5 rounded-lg text-[10px] min-[360px]:text-[11px] font-semibold transition-colors cursor-pointer ${
                 selectedDayMobile === day
                   ? 'bg-white dark:bg-slate-800 text-sky-800 dark:text-sky-300 shadow-sm'
                   : 'text-slate-600 dark:text-slate-300 hover:text-sky-800 dark:hover:text-sky-300'
@@ -268,7 +268,7 @@ export const Timetable: React.FC<TimetableProps> = ({
           aria-labelledby="slot-modal-title"
           className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
-          <form onSubmit={handleSave} className="glass-surface-strong w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4">
+          <form onSubmit={handleSave} className="glass-surface-strong w-full sm:max-w-md max-h-[90dvh] overflow-y-auto custom-scrollbar rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 id="slot-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
@@ -305,7 +305,7 @@ export const Timetable: React.FC<TimetableProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="slot-room" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Room or Notes
@@ -352,7 +352,7 @@ export const Timetable: React.FC<TimetableProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               {timetable[editingKey.id] ? (
                 <button
                   type="button"

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../data/legal_policy.dart';
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../widgets/edux_ui.dart';
 
 class _AccentOption {
@@ -44,6 +46,116 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
     Future.delayed(const Duration(milliseconds: 1500), () {
       if (mounted) setState(() => _savedToast = false);
     });
+  }
+
+  void _openPolicyModal() {
+    EduxGlassDialog.show<void>(
+      context,
+      title: 'Terms, Regulations & Data Policy',
+      subtitle: 'Policy version $currentTermsVersion',
+      icon: Icons.verified_user_outlined,
+      maxWidth: 560,
+      child: Builder(
+        builder: (ctx) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final item in termsDataDisclosures)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: isDark
+                        ? EduxColors.slate950.withOpacity(0.75)
+                        : EduxColors.sky50.withOpacity(0.9),
+                    border: Border.all(
+                      color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: EduxText.display(
+                          fontSize: 13,
+                          color: isDark ? Colors.white : EduxColors.slate900,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Collected: ${item.dataCollected}',
+                        style: EduxText.body(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.purpose,
+                        style: EduxText.body(
+                          fontSize: 11.5,
+                          height: 1.45,
+                          color: isDark ? EduxColors.slate400 : EduxColors.slate600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: isDark
+                      ? EduxColors.slate950.withOpacity(0.75)
+                      : EduxColors.sky50.withOpacity(0.9),
+                  border: Border.all(
+                    color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Terms & Community Regulations',
+                      style: EduxText.display(
+                        fontSize: 13,
+                        color: isDark ? Colors.white : EduxColors.slate900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final rule in termsRegulationsRules)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '• $rule',
+                          style: EduxText.body(
+                            fontSize: 11.5,
+                            height: 1.45,
+                            color: isDark ? EduxColors.slate300 : EduxColors.slate700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: EduxPrimaryButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  label: 'Close',
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   void _openDeleteAccountModal() {
@@ -177,14 +289,16 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
                 ),
               ],
               const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   EduxSecondaryButton(
                     onPressed: deleting ? null : () => Navigator.of(ctx).pop(),
                     label: 'Cancel',
                   ),
-                  const SizedBox(width: 10),
                   FilledButton.icon(
                     onPressed: canConfirm
                         ? () async {
@@ -252,42 +366,43 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primary = Theme.of(context).colorScheme.primary;
+    final screenW = MediaQuery.sizeOf(context).width;
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 880),
         child: GlassSurface(
           borderRadius: 24,
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(EduxResponsive.cardPadding(screenW)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Workspace Settings',
-                          style: EduxText.display(
-                            fontSize: 24,
-                            color: isDark ? Colors.white : EduxColors.slate900,
-                          ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Workspace Settings',
+                        style: EduxText.display(
+                          fontSize: 24,
+                          color: isDark ? Colors.white : EduxColors.slate900,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Preferences apply immediately across your glass workspace and animated book theme.',
-                          style: EduxText.body(
-                            fontSize: 13,
-                            color: isDark ? EduxColors.slate400 : EduxColors.slate500,
-                          ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Preferences apply immediately across your glass workspace and animated book theme.',
+                        style: EduxText.body(
+                          fontSize: 13,
+                          color: isDark ? EduxColors.slate400 : EduxColors.slate500,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                   if (_savedToast)
                     Container(
@@ -407,7 +522,11 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
               const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, c) {
-                  final cols = c.maxWidth >= 600 ? 4 : 2;
+                  final cols = c.maxWidth >= 600
+                      ? 4
+                      : c.maxWidth >= 290
+                          ? 2
+                          : 1;
                   final w = (c.maxWidth - (cols - 1) * 12) / cols;
                   return Wrap(
                     spacing: 12,
@@ -548,6 +667,81 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
                         widget.onUpdateSettings(widget.settings.copyWith(showOnlineStatus: v));
                         _flashSaved();
                       },
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 22),
+              Divider(color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200.withOpacity(0.75)),
+              const SizedBox(height: 18),
+
+              // Terms, Regulations & Data Privacy
+              Row(
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 17,
+                    color: primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Terms, Regulations & Data Privacy',
+                    style: EduxText.display(
+                      fontSize: 14.5,
+                      color: isDark ? Colors.white : EduxColors.slate900,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: isDark
+                      ? EduxColors.slate950.withOpacity(0.55)
+                      : EduxColors.sky50.withOpacity(0.76),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withOpacity(0.10)
+                        : EduxColors.sky200.withOpacity(0.85),
+                  ),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 500),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Data Collection Disclosure & Community Rules',
+                            style: EduxText.body(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : EduxColors.slate900,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Review every account, study, upload & storage permission collected by Do at it (v$currentTermsVersion).',
+                            style: EduxText.body(
+                              fontSize: 11.5,
+                              color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    EduxSecondaryButton(
+                      onPressed: _openPolicyModal,
+                      icon: Icons.description_outlined,
+                      label: 'View Terms & Policy',
                     ),
                   ],
                 ),
@@ -698,8 +892,9 @@ class _SettingToggleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final compact = MediaQuery.sizeOf(context).width < 360;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: 12),
       child: Row(
         children: [
           Container(

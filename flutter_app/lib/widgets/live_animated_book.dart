@@ -257,8 +257,9 @@ class _LiveAnimatedBookStageState extends State<LiveAnimatedBookStage>
             LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 760;
-                final bookW = (constraints.maxWidth * (isWide ? 0.44 : 0.78))
-                    .clamp(300.0, 610.0);
+                final rawW = constraints.maxWidth * (isWide ? 0.44 : 0.78);
+                final maxAllowed = math.max(160.0, constraints.maxWidth - 16.0);
+                final bookW = math.min(maxAllowed, rawW.clamp(160.0, 610.0));
                 final bookH = bookW * 0.66;
                 final halfPageW = (bookW - 22) / 2;
 
@@ -550,8 +551,11 @@ class _LiveAnimatedBookStageState extends State<LiveAnimatedBookStage>
                                                           (halfPageW + 14))
                                                       .clamp(
                                                           4.0,
-                                                          (bookW - 22) -
-                                                              halfPageW * 0.45),
+                                                          math.max(
+                                                            4.0,
+                                                            (bookW - 22) -
+                                                                halfPageW * 0.45,
+                                                          )),
                                                   width: halfPageW * 0.48,
                                                   child: IgnorePointer(
                                                     child: Container(

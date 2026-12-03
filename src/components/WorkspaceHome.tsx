@@ -173,7 +173,7 @@ export const WorkspaceHome: React.FC<WorkspaceHomeProps> = ({
             </h1>
           </div>
 
-          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-3 sm:gap-5 text-xs text-slate-600 dark:text-slate-300 shrink-0">
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 sm:gap-5 text-xs text-slate-600 dark:text-slate-300 shrink-0">
             <div>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">Focus Time</p>
               <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white font-mono tabular-nums">

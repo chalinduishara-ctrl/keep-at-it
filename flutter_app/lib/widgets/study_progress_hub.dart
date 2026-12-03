@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/edux_models.dart';
 import '../theme/edux_theme.dart';
+import '../utils/responsive.dart';
 import '../utils/study_progress_analytics.dart';
 import '../utils/study_stats.dart';
 import 'edux_ui.dart';
@@ -48,6 +49,8 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final cardPad = EduxResponsive.cardPadding(screenW);
     final snap = widget.snapshot;
     final activeDay = snap.weeklyRhythm[_selectedDayIndex.clamp(0, snap.weeklyRhythm.length - 1)];
 
@@ -63,7 +66,7 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
 
     return GlassSurface(
       borderRadius: 24,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(cardPad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -71,63 +74,78 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
           LayoutBuilder(
             builder: (context, constraints) {
               final narrow = constraints.maxWidth < 560;
-              return Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
+              final headerIdentity = Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: isDark ? EduxColors.sky500.withOpacity(0.20) : EduxColors.sky100,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isDark ? EduxColors.sky400.withOpacity(0.32) : EduxColors.sky200,
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: isDark ? EduxColors.sky500.withOpacity(0.20) : EduxColors.sky100,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isDark ? EduxColors.sky400.withOpacity(0.32) : EduxColors.sky200,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.track_changes_rounded,
+                      size: 20,
+                      color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Your Study Progress',
+                          style: EduxText.display(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : EduxColors.slate900,
                           ),
                         ),
-                        child: Icon(
-                          Icons.track_changes_rounded,
-                          size: 20,
-                          color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                        Text(
+                          'Live insights across timer, tasks, timetable, subjects & scholar rank',
+                          style: EduxText.body(
+                            fontSize: 12.5,
+                            color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: narrow ? constraints.maxWidth - 60 : null,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Your Study Progress',
-                              style: EduxText.display(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: isDark ? Colors.white : EduxColors.slate900,
-                              ),
-                            ),
-                            Text(
-                              'Live insights across timer, tasks, timetable, subjects & scholar rank',
-                              style: EduxText.body(
-                                fontSize: 12.5,
-                                color: isDark ? EduxColors.slate400 : EduxColors.slate500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  EduxPrimaryButton(
-                    onPressed: () => widget.onNavigate(NavTab.timer),
-                    icon: Icons.timer_outlined,
-                    label: 'Start Focus Session',
-                    height: 44,
-                  ),
+                ],
+              );
+
+              final focusBtn = EduxPrimaryButton(
+                onPressed: () => widget.onNavigate(NavTab.timer),
+                icon: Icons.timer_outlined,
+                label: 'Start Focus Session',
+                fullWidth: constraints.maxWidth < 340,
+                height: 44,
+              );
+
+              if (narrow) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    headerIdentity,
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: focusBtn,
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: headerIdentity),
+                  const SizedBox(width: 12),
+                  focusBtn,
                 ],
               );
             },
@@ -268,7 +286,9 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
           // 4 KPI Cards
           LayoutBuilder(
             builder: (context, c) {
-              final cols = c.maxWidth >= 760 ? 4 : 2;
+              final cols = c.maxWidth >= 760
+                  ? 4
+                  : (c.maxWidth < 300 ? 1 : 2);
               final itemW = (c.maxWidth - (cols - 1) * 10) / cols;
               return Wrap(
                 spacing: 10,
@@ -526,14 +546,17 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
                                       ),
                                     ),
                                     const SizedBox(height: 6),
-                                    Text(
-                                      day.label,
-                                      style: EduxText.body(
-                                        fontSize: 11,
-                                        fontWeight: day.isToday ? FontWeight.w800 : FontWeight.w600,
-                                        color: day.isToday
-                                            ? (isDark ? EduxColors.sky300 : EduxColors.sky700)
-                                            : (isDark ? EduxColors.slate400 : EduxColors.slate500),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        day.label,
+                                        style: EduxText.body(
+                                          fontSize: 11,
+                                          fontWeight: day.isToday ? FontWeight.w800 : FontWeight.w600,
+                                          color: day.isToday
+                                              ? (isDark ? EduxColors.sky300 : EduxColors.sky700)
+                                              : (isDark ? EduxColors.slate400 : EduxColors.slate500),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -550,16 +573,17 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
                       color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky100,
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${activeDay.label}${activeDay.isToday ? ' (Today)' : ''}: ${activeDay.plannedHours}h scheduled · ${activeDay.tasksCreated} task${activeDay.tasksCreated == 1 ? '' : 's'} · ${activeDay.tasksCompleted} completed',
-                            style: EduxText.body(
-                              fontSize: 11.5,
-                              color: isDark ? EduxColors.slate300 : EduxColors.slate600,
-                            ),
+                        Text(
+                          '${activeDay.label}${activeDay.isToday ? ' (Today)' : ''}: ${activeDay.plannedHours}h scheduled · ${activeDay.tasksCreated} task${activeDay.tasksCreated == 1 ? '' : 's'} · ${activeDay.tasksCompleted} completed',
+                          style: EduxText.body(
+                            fontSize: 11.5,
+                            color: isDark ? EduxColors.slate300 : EduxColors.slate600,
                           ),
                         ),
                         TextButton.icon(
@@ -962,8 +986,9 @@ class _AnalyticsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final compact = EduxResponsive.isCompactPhone(MediaQuery.sizeOf(context).width);
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(compact ? 14 : 16),
       decoration: BoxDecoration(
         color: isDark ? EduxColors.slate900.withOpacity(0.65) : EduxColors.sky50.withOpacity(0.78),
         borderRadius: BorderRadius.circular(18),
@@ -974,30 +999,31 @@ class _AnalyticsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: EduxText.display(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white : EduxColors.slate900,
-                      ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: EduxText.display(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : EduxColors.slate900,
                     ),
-                    Text(
-                      subtitle,
-                      style: EduxText.body(
-                        fontSize: 11.5,
-                        color: isDark ? EduxColors.slate400 : EduxColors.slate500,
-                      ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: EduxText.body(
+                      fontSize: 11.5,
+                      color: isDark ? EduxColors.slate400 : EduxColors.slate500,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               if (trailing != null) trailing!,
               if (actionLabel != null && onAction != null)
