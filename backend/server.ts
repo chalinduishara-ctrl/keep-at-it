@@ -5,6 +5,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { SERVER_CONFIG } from './config.ts';
 import { applySecurityAndPrivacyHeaders } from './middleware/security.ts';
 import { createApiRouter } from './routes/api.ts';
+import { createMcpRouter } from './routes/mcp.ts';
 
 export async function startServer(): Promise<void> {
   const app = express();
@@ -34,8 +35,9 @@ export async function startServer(): Promise<void> {
     next(err);
   });
 
-  // Mount isolated Backend API under /api
+  // Mount isolated Backend API under /api and Gemini MCP endpoint under /mcp
   app.use('/api', createApiRouter());
+  app.use('/mcp', createMcpRouter());
 
   if (!SERVER_CONFIG.isProduction) {
     const { createServer: createViteServer } = await import('vite');

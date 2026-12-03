@@ -964,10 +964,10 @@ export default function App() {
           aria-hidden="true"
           className="fixed inset-0 pointer-events-none"
           style={{
-            opacity: isDark ? 0.22 : 0.32,
+            opacity: isDark ? 0.24 : 0.45,
             backgroundImage: isDark
-              ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
-              : 'radial-gradient(#bae6fd 1px, transparent 1px)',
+              ? 'radial-gradient(#38bdf8 1.05px, transparent 1.05px)'
+              : 'radial-gradient(#38bdf8 1.35px, transparent 1.35px)',
             backgroundSize: '28px 28px',
           }}
         />
@@ -1010,10 +1010,10 @@ export default function App() {
           aria-hidden="true"
           className="fixed inset-0 pointer-events-none"
           style={{
-            opacity: isDark ? 0.22 : 0.32,
+            opacity: isDark ? 0.24 : 0.45,
             backgroundImage: isDark
-              ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
-              : 'radial-gradient(#bae6fd 1px, transparent 1px)',
+              ? 'radial-gradient(#38bdf8 1.05px, transparent 1.05px)'
+              : 'radial-gradient(#38bdf8 1.35px, transparent 1.35px)',
             backgroundSize: '28px 28px',
           }}
         />

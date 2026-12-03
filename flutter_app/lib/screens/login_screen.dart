@@ -116,7 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   Colors.transparent,
                                 ]
                               : [
-                                  EduxColors.sky200.withOpacity(0.32),
+                                  EduxColors.sky300.withOpacity(0.30),
                                   EduxColors.sky100.withOpacity(0.14),
                                   Colors.transparent,
                                 ],
@@ -128,8 +128,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: CustomPaint(
                       painter: _LoginDotGridPainter(
                         color: isDark
-                            ? EduxColors.sky400.withOpacity(0.22)
-                            : EduxColors.sky200.withOpacity(0.32),
+                            ? EduxColors.sky400.withOpacity(0.24)
+                            : EduxColors.sky400.withOpacity(0.45),
+                        radius: isDark ? 1.05 : 1.35,
                       ),
                     ),
                   ),
@@ -595,7 +596,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
 class _LoginDotGridPainter extends CustomPainter {
   final Color color;
-  const _LoginDotGridPainter({required this.color});
+  final double radius;
+  const _LoginDotGridPainter({required this.color, this.radius = 1.25});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -603,14 +605,14 @@ class _LoginDotGridPainter extends CustomPainter {
     const step = 28.0;
     for (var x = 14.0; x < size.width; x += step) {
       for (var y = 14.0; y < size.height; y += step) {
-        canvas.drawCircle(Offset(x, y), 1.0, p);
+        canvas.drawCircle(Offset(x, y), radius, p);
       }
     }
   }
 
   @override
   bool shouldRepaint(covariant _LoginDotGridPainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
 class _GoogleLogoPainter extends CustomPainter {

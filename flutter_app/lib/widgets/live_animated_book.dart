@@ -208,8 +208,8 @@ class _LiveAnimatedBookStageState extends State<LiveAnimatedBookStage>
                             Colors.transparent,
                           ]
                         : [
-                            palette.soft.withOpacity(0.55),
-                            EduxColors.sky100.withOpacity(0.28),
+                            palette.soft.withOpacity(0.62),
+                            EduxColors.sky100.withOpacity(0.32),
                             Colors.transparent,
                           ],
                   ),
@@ -232,8 +232,8 @@ class _LiveAnimatedBookStageState extends State<LiveAnimatedBookStage>
                             Colors.transparent,
                           ]
                         : [
-                            EduxColors.sky200.withOpacity(0.24),
-                            EduxColors.sky100.withOpacity(0.12),
+                            EduxColors.sky300.withOpacity(0.26),
+                            EduxColors.sky100.withOpacity(0.14),
                             Colors.transparent,
                           ],
                   ),
@@ -241,13 +241,14 @@ class _LiveAnimatedBookStageState extends State<LiveAnimatedBookStage>
               ),
             ),
 
-            // Architectural drafting dot-grid
+            // Architectural drafting dot-grid — crisp light-blue dots in both themes
             Positioned.fill(
               child: CustomPaint(
                 painter: _DotGridPainter(
                   color: isDark
-                      ? EduxColors.sky400.withOpacity(0.20)
-                      : EduxColors.sky200.withOpacity(0.32),
+                      ? EduxColors.sky400.withOpacity(0.24)
+                      : EduxColors.sky400.withOpacity(0.45),
+                  radius: isDark ? 1.05 : 1.35,
                 ),
               ),
             ),
@@ -726,7 +727,8 @@ class _LiveAnimatedBookStageState extends State<LiveAnimatedBookStage>
 
 class _DotGridPainter extends CustomPainter {
   final Color color;
-  const _DotGridPainter({required this.color});
+  final double radius;
+  const _DotGridPainter({required this.color, this.radius = 1.25});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -734,14 +736,14 @@ class _DotGridPainter extends CustomPainter {
     const step = 28.0;
     for (var x = 14.0; x < size.width; x += step) {
       for (var y = 14.0; y < size.height; y += step) {
-        canvas.drawCircle(Offset(x, y), 1.0, paint);
+        canvas.drawCircle(Offset(x, y), radius, paint);
       }
     }
   }
 
   @override
   bool shouldRepaint(covariant _DotGridPainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
 class _AmbientPage extends StatelessWidget {

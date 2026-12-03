@@ -7,6 +7,7 @@ import type { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -36,6 +37,15 @@ export interface StoredResourceFile {
   sizeBytes: number;
   contentType: string;
   sha256: string;
+}
+
+export interface ListedResourceFile {
+  fileKey: string;
+  ownerUid: string;
+  fileName: string;
+  sizeBytes: number;
+  contentType: string;
+  lastModified?: string;
 }
 
 export type ResourceDownloadTarget =
@@ -438,5 +448,99 @@ export class ResourceFileStore {
     const filePath = confinePath(this.storageDir, parsed.ownerUid, parsed.objectName);
     await fsp.rm(filePath, { force: true }).catch(() => undefined);
     return true;
+  }
+
+  async listResourceFiles(options?: {
+    ownerUid?: string;
+    limit?: number;
+  }): Promise<ListedResourceFile[]> {
+    const rawOwner = typeof options?.ownerUid === 'string' ? options.ownerUid.trim() : '';
+    if (rawOwner && !/^[a-zA-Z0-9_-]{1,128}$/.test(rawOwner)) {
+      throw new ResourceUploadError(400, 'Invalid owner identifier filter.');
+    }
+
+    const limitRaw = typeof options?.limit === 'number' && Number.isFinite(options.limit)
+      ? Math.floor(options.limit)
+      : 20;
+    const limit = Math.max(1, Math.min(50, limitRaw));
+    const results: ListedResourceFile[] = [];
+
+    if (this.r2Config && this.r2Client) {
+      const prefix = rawOwner ? `${RESOURCE_PREFIX}/${rawOwner}/` : `${RESOURCE_PREFIX}/`;
+      const response = (await this.r2Client.send(
+        new ListObjectsV2Command({
+          Bucket: this.r2Config.bucketName,
+          Prefix: prefix,
+          MaxKeys: limit,
+        })
+      )) as {
+        Contents?: Array<{
+          Key?: string;
+          Size?: number;
+          LastModified?: Date;
+        }>;
+      };
+
+      for (const obj of response.Contents ?? []) {
+        if (!obj.Key) continue;
+        const parsed = parseResourceFileKey(obj.Key);
+        if (!parsed) continue;
+        const ext = path.extname(parsed.objectName).toLowerCase();
+        const fileName = parsed.objectName.replace(/^[a-f0-9-]{36}-/i, '') || parsed.objectName;
+        results.push({
+          fileKey: obj.Key,
+          ownerUid: parsed.ownerUid,
+          fileName,
+          sizeBytes: typeof obj.Size === 'number' ? obj.Size : 0,
+          contentType: ALLOWED_EXTENSION_MIME[ext] ?? 'application/octet-stream',
+          lastModified: obj.LastModified instanceof Date ? obj.LastModified.toISOString() : undefined,
+        });
+        if (results.length >= limit) break;
+      }
+      return results;
+    }
+
+    try {
+      const ownerDirs = rawOwner
+        ? [rawOwner]
+        : (await fsp.readdir(this.storageDir, { withFileTypes: true }))
+            .filter((entry) => entry.isDirectory() && /^[a-zA-Z0-9_-]{1,128}$/.test(entry.name))
+            .map((entry) => entry.name);
+
+      for (const owner of ownerDirs) {
+        if (results.length >= limit) break;
+        const ownerDir = confinePath(this.storageDir, owner);
+        let entries;
+        try {
+          entries = await fsp.readdir(ownerDir, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        for (const entry of entries) {
+          if (!entry.isFile()) continue;
+          const fileKey = `${RESOURCE_PREFIX}/${owner}/${entry.name}`;
+          const parsed = parseResourceFileKey(fileKey);
+          if (!parsed) continue;
+          const filePath = confinePath(ownerDir, entry.name);
+          const stat = await fsp.stat(filePath).catch(() => null);
+          if (!stat?.isFile()) continue;
+          const ext = path.extname(parsed.objectName).toLowerCase();
+          const fileName = parsed.objectName.replace(/^[a-f0-9-]{36}-/i, '') || parsed.objectName;
+          results.push({
+            fileKey,
+            ownerUid: parsed.ownerUid,
+            fileName,
+            sizeBytes: stat.size,
+            contentType: ALLOWED_EXTENSION_MIME[ext] ?? 'application/octet-stream',
+            lastModified: stat.mtime.toISOString(),
+          });
+          if (results.length >= limit) break;
+        }
+      }
+    } catch {
+      return [];
+    }
+
+    return results;
   }
 }

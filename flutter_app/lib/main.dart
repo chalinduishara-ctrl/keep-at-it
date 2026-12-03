@@ -121,36 +121,73 @@ class _BookLoaderScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = themeMode == EduxThemeMode.dark;
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: isDark
-                ? const [EduxColors.darkBgTop, EduxColors.darkBgMid, EduxColors.darkBgBottom]
-                : const [EduxColors.lightBgTop, EduxColors.lightBgMid, EduxColors.lightBgBottom],
-          ),
-        ),
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: GlassSurface(
-                variant: GlassVariant.strong,
-                borderRadius: 28,
-                padding: const EdgeInsets.all(28),
-                child: BookAssemblyAnimation(
-                  variant: BookAssemblyVariant.loader,
-                  themeMode: themeMode,
-                  title: title,
-                  subtitle: subtitle,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isDark
+                      ? const [EduxColors.darkBgTop, EduxColors.darkBgMid, EduxColors.darkBgBottom]
+                      : const [EduxColors.lightBgTop, EduxColors.lightBgMid, EduxColors.lightBgBottom],
                 ),
               ),
             ),
           ),
-        ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _LoaderDotGridPainter(
+                color: isDark
+                    ? EduxColors.sky400.withOpacity(0.24)
+                    : EduxColors.sky400.withOpacity(0.45),
+                radius: isDark ? 1.05 : 1.35,
+              ),
+            ),
+          ),
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: GlassSurface(
+                  variant: GlassVariant.strong,
+                  borderRadius: 28,
+                  padding: const EdgeInsets.all(28),
+                  child: BookAssemblyAnimation(
+                    variant: BookAssemblyVariant.loader,
+                    themeMode: themeMode,
+                    title: title,
+                    subtitle: subtitle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _LoaderDotGridPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+  const _LoaderDotGridPainter({required this.color, this.radius = 1.25});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    const step = 28.0;
+    for (var x = 14.0; x < size.width; x += step) {
+      for (var y = 14.0; y < size.height; y += step) {
+        canvas.drawCircle(Offset(x, y), radius, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LoaderDotGridPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }

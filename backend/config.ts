@@ -94,6 +94,20 @@ export function parseDataEncryptionKey(env: NodeJS.ProcessEnv = process.env): st
   return raw.length >= 16 ? raw : '';
 }
 
+export interface McpAuthConfig {
+  enabled: boolean;
+  token: string;
+}
+
+export function parseMcpAuthConfig(env: NodeJS.ProcessEnv = process.env): McpAuthConfig {
+  const token = (env.MCP_AUTH_TOKEN ?? '').trim();
+  const enabled = token.length >= 24 && !/\s/.test(token);
+  return {
+    enabled,
+    token: enabled ? token : '',
+  };
+}
+
 const fbConfig = loadFirebaseProjectConfig();
 
 export const SERVER_CONFIG = {
@@ -106,6 +120,11 @@ export const SERVER_CONFIG = {
   firestoreDatabaseId: fbConfig.firestoreDatabaseId || '(default)',
   r2: parseR2StorageConfig(process.env),
   dataEncryptionKey: parseDataEncryptionKey(process.env),
+  mcp: parseMcpAuthConfig(process.env),
+  mcpAllowedOrigins: new Set<string>([
+    'https://gemini.google.com',
+    'https://aistudio.google.com',
+  ]),
   maxJsonBodyBytes: '64kb',
   rateLimit: {
     readWindowMs: 60_000,
@@ -114,6 +133,8 @@ export const SERVER_CONFIG = {
     writeMaxRequests: 40,
     healthWindowMs: 60_000,
     healthMaxRequests: 300,
+    mcpWindowMs: 60_000,
+    mcpMaxRequests: 90,
     maxTrackedKeys: 15_000,
   },
   cache: {

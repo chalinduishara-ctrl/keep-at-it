@@ -95,20 +95,20 @@ export const LoginView: React.FC<LoginViewProps> = ({
         aria-hidden="true"
         className="fixed -top-32 left-[-8%] w-[640px] h-[640px] rounded-full pointer-events-none"
         style={{
-          opacity: isDark ? 0.85 : 0.36,
+          opacity: isDark ? 0.85 : 0.52,
           background: isDark
             ? 'radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, rgba(14, 165, 233, 0.05) 42%, transparent 70%)'
-            : 'radial-gradient(circle, rgba(186, 230, 253, 0.42) 0%, rgba(224, 242, 254, 0.15) 45%, transparent 70%)',
+            : 'radial-gradient(circle, rgba(125, 211, 252, 0.32) 0%, rgba(186, 230, 253, 0.14) 45%, transparent 70%)',
         }}
       />
       <div
         aria-hidden="true"
         className="fixed inset-0 pointer-events-none"
         style={{
-          opacity: isDark ? 0.22 : 0.32,
+          opacity: isDark ? 0.24 : 0.45,
           backgroundImage: isDark
-            ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
-            : 'radial-gradient(#bae6fd 1px, transparent 1px)',
+            ? 'radial-gradient(#38bdf8 1.05px, transparent 1.05px)'
+            : 'radial-gradient(#38bdf8 1.35px, transparent 1.35px)',
           backgroundSize: '28px 28px',
         }}
       />

@@ -112,34 +112,34 @@ export const LiveAnimatedBook: React.FC<LiveAnimatedBookProps> = ({
           : '#ffffff',
       }}
     >
-      {/* Ambient studio blooms — ultra-clean over crisp white daylight canvas */}
+      {/* Ambient studio blooms — soft sky glow over crisp white daylight canvas */}
       <div
         className="absolute -top-28 right-[-6%] w-[720px] h-[720px] rounded-full blur-3xl"
         style={{
-          opacity: isDark ? 0.85 : 0.42,
+          opacity: isDark ? 0.85 : 0.55,
           background: isDark
             ? `radial-gradient(circle, ${palette.darkSoft} 0%, rgba(14, 165, 233, 0.24) 34%, rgba(79, 70, 229, 0.14) 58%, transparent 75%)`
-            : `radial-gradient(circle, rgba(186, 230, 253, 0.34) 0%, rgba(224, 242, 254, 0.16) 44%, rgba(255,255,255,0) 74%)`,
+            : `radial-gradient(circle, rgba(125, 211, 252, 0.30) 0%, rgba(186, 230, 253, 0.16) 44%, rgba(255,255,255,0) 74%)`,
         }}
       />
       <div
         className="absolute -bottom-36 left-[-6%] w-[680px] h-[680px] rounded-full blur-3xl"
         style={{
-          opacity: isDark ? 0.8 : 0.36,
+          opacity: isDark ? 0.8 : 0.5,
           background: isDark
             ? 'radial-gradient(circle, rgba(29, 78, 216, 0.28) 0%, rgba(56, 189, 248, 0.16) 42%, rgba(5, 10, 20, 0) 74%)'
-            : 'radial-gradient(circle, rgba(224, 242, 254, 0.42) 0%, rgba(239, 246, 255, 0.2) 45%, rgba(255,255,255,0) 74%)',
+            : 'radial-gradient(circle, rgba(186, 230, 253, 0.36) 0%, rgba(224, 242, 254, 0.18) 45%, rgba(255,255,255,0) 74%)',
         }}
       />
 
-      {/* Fine architectural dot-grid */}
+      {/* Fine architectural dot-grid — crisp light-blue dots matching Dark Mode character */}
       <div
         className="absolute inset-0"
         style={{
-          opacity: isDark ? 0.22 : 0.32,
+          opacity: isDark ? 0.24 : 0.45,
           backgroundImage: isDark
-            ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
-            : 'radial-gradient(#bae6fd 1px, transparent 1px)',
+            ? 'radial-gradient(#38bdf8 1.05px, transparent 1.05px)'
+            : 'radial-gradient(#38bdf8 1.35px, transparent 1.35px)',
           backgroundSize: '28px 28px',
         }}
       />
