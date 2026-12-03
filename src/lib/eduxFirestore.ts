@@ -56,6 +56,147 @@ import {
   sanitizeStudyLevel,
   sanitizeTerm,
 } from './validation';
+import {
+  decryptForChat,
+  decryptForUser,
+  encryptForChat,
+  encryptForUser,
+} from './cryptoVault';
+
+async function encryptTimetableMap(
+  timetable: Record<string, TimetableSlot>
+): Promise<Record<string, TimetableSlot>> {
+  const entries = Object.entries(timetable).slice(0, 105);
+  const encryptedEntries = await Promise.all(
+    entries.map(async ([slotId, slot]) => {
+      const [subject, room, timeLabel] = await Promise.all([
+        encryptForUser(sanitizeBoundedText(slot.subject ?? '', 120)),
+        encryptForUser(sanitizeBoundedText(slot.room ?? '', 80)),
+        encryptForUser(sanitizeBoundedText(slot.timeLabel ?? '', 60)),
+      ]);
+      return [
+        slotId,
+        {
+          ...slot,
+          subject,
+          room,
+          timeLabel,
+        },
+      ] as const;
+    })
+  );
+  return Object.fromEntries(encryptedEntries);
+}
+
+async function decryptTimetableMap(raw: unknown): Promise<Record<string, TimetableSlot>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const entries = Object.entries(raw as Record<string, TimetableSlot>);
+  const decryptedEntries = await Promise.all(
+    entries.map(async ([slotId, slot]) => {
+      if (!slot || typeof slot !== 'object') return [slotId, slot] as const;
+      const [subject, room, timeLabel] = await Promise.all([
+        decryptForUser(slot.subject, ''),
+        decryptForUser(slot.room, ''),
+        decryptForUser(slot.timeLabel, ''),
+      ]);
+      return [
+        slotId,
+        {
+          ...slot,
+          subject,
+          room,
+          timeLabel,
+        },
+      ] as const;
+    })
+  );
+  return Object.fromEntries(decryptedEntries);
+}
+
+async function encryptBookmarksArray(bookmarks: StudyBookmark[]): Promise<StudyBookmark[]> {
+  return Promise.all(
+    bookmarks.slice(0, BLUEPRINT_LIMITS.maxBookmarks).map(async (bm) => {
+      const safeTitle = sanitizeBoundedText(bm.title, 120);
+      const safeUrl = sanitizeSafeHttpUrl(bm.url) ?? 'https://www.doenets.lk';
+      const safeSubject = sanitizeBoundedText(bm.subject || 'General', 60);
+      const [title, url, subject] = await Promise.all([
+        encryptForUser(safeTitle),
+        encryptForUser(safeUrl),
+        encryptForUser(safeSubject),
+      ]);
+      return {
+        ...bm,
+        title,
+        url,
+        subject,
+      };
+    })
+  );
+}
+
+async function decryptBookmarksArray(raw: unknown): Promise<StudyBookmark[]> {
+  if (!Array.isArray(raw)) return [];
+  return Promise.all(
+    raw.map(async (bm: Record<string, unknown>) => {
+      const [title, rawDecryptedUrl, subject] = await Promise.all([
+        decryptForUser(bm?.title, ''),
+        decryptForUser(bm?.url, 'https://www.doenets.lk'),
+        decryptForUser(bm?.subject, 'General'),
+      ]);
+      return {
+        id: typeof bm?.id === 'string' ? bm.id : '',
+        title,
+        url: sanitizeSafeHttpUrl(rawDecryptedUrl) ?? 'https://www.doenets.lk',
+        subject: subject || 'General',
+        platform:
+          bm?.platform === 'YouTube' ||
+          bm?.platform === 'Drive PDF' ||
+          bm?.platform === 'Article' ||
+          bm?.platform === 'Other'
+            ? bm.platform
+            : 'Other',
+        createdAt: typeof bm?.createdAt === 'string' ? bm.createdAt : new Date().toISOString(),
+      };
+    })
+  );
+}
+
+async function encryptGalleryArray(
+  gallery: UserProfile['gallery']
+): Promise<UserProfile['gallery']> {
+  return Promise.all(
+    gallery.slice(0, BLUEPRINT_LIMITS.maxGallery).map(async (item) => {
+      const [title, caption] = await Promise.all([
+        encryptForUser(sanitizeBoundedText(item.title ?? '', 80)),
+        encryptForUser(sanitizeBoundedText(item.caption ?? '', 200)),
+      ]);
+      return {
+        ...item,
+        title,
+        caption,
+      };
+    })
+  );
+}
+
+async function decryptGalleryArray(raw: unknown): Promise<UserProfile['gallery']> {
+  if (!Array.isArray(raw)) return [];
+  return Promise.all(
+    raw.map(async (item: Record<string, unknown>) => {
+      const [title, caption] = await Promise.all([
+        decryptForUser(item?.title, ''),
+        decryptForUser(item?.caption, ''),
+      ]);
+      return {
+        id: typeof item?.id === 'string' ? item.id : '',
+        title,
+        caption,
+        likes: Array.isArray(item?.likes) ? item.likes : [],
+        dataUrl: sanitizeImageDataUrl(typeof item?.dataUrl === 'string' ? item.dataUrl : undefined),
+      };
+    })
+  );
+}
 
 const COMMUNITY_EPOCH = Timestamp.fromDate(new Date('2020-01-01T00:00:00.000Z'));
 
@@ -137,6 +278,22 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
 
     if (!snap.exists()) {
       const seedProfile = INITIAL_WORKSPACE_STATE.profile;
+      const [encryptedBio, encryptedTimetable, encryptedBookmarks, encryptedSeedTasks] =
+        await Promise.all([
+          encryptForUser(seedProfile.bio, BLUEPRINT_LIMITS.maxBioLength),
+          encryptTimetableMap(INITIAL_WORKSPACE_STATE.timetable),
+          encryptBookmarksArray(INITIAL_WORKSPACE_STATE.bookmarks),
+          Promise.all(
+            INITIAL_WORKSPACE_STATE.tasks.slice(0, 3).map(async (t) => ({
+              ...t,
+              encryptedText: await encryptForUser(
+                sanitizeBoundedText(t.text, BLUEPRINT_LIMITS.maxTaskTextLength),
+                BLUEPRINT_LIMITS.maxTaskTextLength
+              ),
+            }))
+          ),
+        ]);
+
       batch.set(userRef, {
         uid,
         displayName,
@@ -146,25 +303,25 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
         selectedSubjects: [],
         onboardingCompleted: false,
         stream: seedProfile.stream,
-        bio: seedProfile.bio,
+        bio: encryptedBio,
         totalStudyMinutes: 0,
         sessionsCompleted: 0,
         streakDays: 1,
         following: [],
         gallery: [],
-        timetable: INITIAL_WORKSPACE_STATE.timetable,
-        bookmarks: INITIAL_WORKSPACE_STATE.bookmarks,
+        timetable: encryptedTimetable,
+        bookmarks: encryptedBookmarks,
         settings: INITIAL_WORKSPACE_STATE.settings,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
 
       // Seed starter tasks for brand-new user so workspace feels ready immediately
-      INITIAL_WORKSPACE_STATE.tasks.slice(0, 3).forEach((t, idx) => {
+      encryptedSeedTasks.forEach((t, idx) => {
         const taskRef = doc(db, 'tasks', makeDocId(`seed${idx}`));
         batch.set(taskRef, {
           uid,
-          text: sanitizeBoundedText(t.text, BLUEPRINT_LIMITS.maxTaskTextLength),
+          text: t.encryptedText,
           subject: sanitizeBoundedText(t.subject, BLUEPRINT_LIMITS.maxSubjectLength),
           priority: normalizePriority(t.priority),
           completed: Boolean(t.completed),
@@ -198,12 +355,13 @@ export async function ensureUserWorkspace(firebaseUser: User): Promise<void> {
 
       const activeNow = isWebWindowActiveAndOnline();
       if (!pubSnap.exists()) {
+        const decryptedBio = await decryptForUser(data.bio, '');
         batch.set(publicRef, {
           uid,
           displayName: sanitizeBoundedText(data.displayName || displayName, BLUEPRINT_LIMITS.maxDisplayNameLength),
           photoURL: photoURL || sanitizePhotoUrl(data.photoURL),
           stream: sanitizeBoundedText(data.stream || 'A/L Physical Science', BLUEPRINT_LIMITS.maxStreamLength),
-          bio: sanitizeBoundedText(data.bio || '', BLUEPRINT_LIMITS.maxBioLength),
+          bio: sanitizeBoundedText(decryptedBio, BLUEPRINT_LIMITS.maxBioLength),
           totalStudyMinutes: Number(data.totalStudyMinutes) || 0,
           sessionsCompleted: Number(data.sessionsCompleted) || 0,
           followersCount: 0,
@@ -252,10 +410,12 @@ export function subscribeUserWorkspace(
   onChange: (data: LiveWorkspaceData) => void
 ): Unsubscribe {
   const path = `users/${uid}`;
+  let snapshotSeq = 0;
   return onSnapshot(
     doc(db, 'users', uid),
     (snap) => {
       if (!snap.exists()) return;
+      const seq = ++snapshotSeq;
       const d = snap.data();
       maybeCalibrateServerClock(snap.metadata.hasPendingWrites, d.updatedAt);
       const rawSettings = (d.settings ?? {}) as Partial<AppSettings>;
@@ -267,51 +427,43 @@ export function subscribeUserWorkspace(
       const approxLat = sanitizeCoordinate(d.approxLat, -90, 90);
       const approxLng = sanitizeCoordinate(d.approxLng, -180, 180);
       const locationLabel = sanitizeLocationLabel(d.locationLabel);
-      onChange({
-        profile: {
-          uid: d.uid ?? uid,
-          displayName: d.displayName ?? 'Do at it Scholar',
-          email: d.email ?? '',
-          photoURL: sanitizePhotoUrl(d.photoURL),
-          age: sanitizeAge(d.age),
-          studyLevel: d.studyLevel === 'ol' ? 'ol' : d.studyLevel === 'al' ? 'al' : undefined,
-          selectedSubjects: sanitizeSelectedSubjects(d.selectedSubjects),
-          onboardingCompleted: Boolean(d.onboardingCompleted),
-          stream: d.stream ?? 'A/L Physical Science',
-          bio: d.bio ?? '',
-          totalStudyMinutes: Number(d.totalStudyMinutes) || 0,
-          sessionsCompleted: Number(d.sessionsCompleted) || 0,
-          streakDays: Number(d.streakDays) || 1,
-          followers: [],
-          following: Array.isArray(d.following) ? d.following : [],
-          ...(approxLat !== undefined ? { approxLat } : {}),
-          ...(approxLng !== undefined ? { approxLng } : {}),
-          ...(locationLabel !== undefined ? { locationLabel } : {}),
-          gallery: Array.isArray(d.gallery)
-            ? d.gallery.map((item: Record<string, unknown>) => ({
-                id: typeof item?.id === 'string' ? item.id : '',
-                title: typeof item?.title === 'string' ? item.title : '',
-                caption: typeof item?.caption === 'string' ? item.caption : '',
-                likes: Array.isArray(item?.likes) ? item.likes : [],
-                dataUrl: sanitizeImageDataUrl(typeof item?.dataUrl === 'string' ? item.dataUrl : undefined),
-              }))
-            : [],
-        },
-        timetable: d.timetable && typeof d.timetable === 'object' ? d.timetable : {},
-        bookmarks: Array.isArray(d.bookmarks)
-          ? d.bookmarks.map((bm: Record<string, unknown>) => ({
-              id: typeof bm?.id === 'string' ? bm.id : '',
-              title: typeof bm?.title === 'string' ? bm.title : '',
-              url: sanitizeSafeHttpUrl(typeof bm?.url === 'string' ? bm.url : '') ?? 'https://www.doenets.lk',
-              subject: typeof bm?.subject === 'string' ? bm.subject : 'General',
-              platform: (bm?.platform === 'YouTube' || bm?.platform === 'Drive PDF' || bm?.platform === 'Article' || bm?.platform === 'Other')
-                ? bm.platform
-                : 'Other',
-              createdAt: typeof bm?.createdAt === 'string' ? bm.createdAt : new Date().toISOString(),
-            }))
-          : [],
-        settings,
-      });
+
+      void (async () => {
+        const [bio, gallery, timetable, bookmarks] = await Promise.all([
+          decryptForUser(d.bio, ''),
+          decryptGalleryArray(d.gallery),
+          decryptTimetableMap(d.timetable),
+          decryptBookmarksArray(d.bookmarks),
+        ]);
+        if (seq !== snapshotSeq) return;
+
+        onChange({
+          profile: {
+            uid: d.uid ?? uid,
+            displayName: d.displayName ?? 'Do at it Scholar',
+            email: d.email ?? '',
+            photoURL: sanitizePhotoUrl(d.photoURL),
+            age: sanitizeAge(d.age),
+            studyLevel: d.studyLevel === 'ol' ? 'ol' : d.studyLevel === 'al' ? 'al' : undefined,
+            selectedSubjects: sanitizeSelectedSubjects(d.selectedSubjects),
+            onboardingCompleted: Boolean(d.onboardingCompleted),
+            stream: d.stream ?? 'A/L Physical Science',
+            bio,
+            totalStudyMinutes: Number(d.totalStudyMinutes) || 0,
+            sessionsCompleted: Number(d.sessionsCompleted) || 0,
+            streakDays: Number(d.streakDays) || 1,
+            followers: [],
+            following: Array.isArray(d.following) ? d.following : [],
+            ...(approxLat !== undefined ? { approxLat } : {}),
+            ...(approxLng !== undefined ? { approxLng } : {}),
+            ...(locationLabel !== undefined ? { locationLabel } : {}),
+            gallery,
+          },
+          timetable,
+          bookmarks,
+          settings,
+        });
+      })();
     },
     (error) => handleFirestoreError(error, OperationType.GET, path)
   );
@@ -381,22 +533,30 @@ export function subscribeTasks(
 ): Unsubscribe {
   const path = 'tasks';
   const q = query(collection(db, path), where('uid', '==', uid), limit(50));
+  let snapshotSeq = 0;
   return onSnapshot(
     q,
     (snap) => {
-      const items: StudyTask[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          text: d.text ?? '',
-          subject: d.subject ?? 'General',
-          priority: normalizePriority(d.priority),
-          completed: Boolean(d.completed),
-          createdAt: toIsoString(d.createdAt),
-        };
-      });
-      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      onChange(items);
+      const seq = ++snapshotSeq;
+      void (async () => {
+        const items: StudyTask[] = await Promise.all(
+          snap.docs.map(async (docSnap) => {
+            const d = docSnap.data();
+            const text = await decryptForUser(d.text, 'Encrypted study task');
+            return {
+              id: docSnap.id,
+              text,
+              subject: d.subject ?? 'General',
+              priority: normalizePriority(d.priority),
+              completed: Boolean(d.completed),
+              createdAt: toIsoString(d.createdAt),
+            };
+          })
+        );
+        if (seq !== snapshotSeq) return;
+        items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        onChange(items);
+      })();
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
@@ -551,38 +711,48 @@ export function subscribeDirectChats(
 ): Unsubscribe {
   const path = 'chats';
   const q = query(collection(db, path), where('participants', 'array-contains', uid), limit(25));
+  let snapshotSeq = 0;
   return onSnapshot(
     q,
     (snap) => {
-      const threads: ChatThread[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        const participants: string[] = Array.isArray(d.participants) ? d.participants : [];
-        const peerId = participants.find((id) => id !== uid) ?? uid;
-        const names = (d.participantNames ?? {}) as Record<string, string>;
-        const streams = (d.participantStreams ?? {}) as Record<string, string>;
-        const updatedIso = toIsoString(d.updatedAt);
-        return {
-          id: docSnap.id,
-          peerId,
-          peerName: names[peerId] ?? 'Scholar',
-          peerStream: streams[peerId] ?? 'Study Peer',
-          lastMessageAt: updatedIso,
-          isOnline: false,
-          messages: d.lastMessageText
-            ? [
-                {
-                  id: 'preview',
-                  senderId: peerId,
-                  senderName: names[peerId] ?? 'Scholar',
-                  text: d.lastMessageText,
-                  createdAt: updatedIso,
-                },
-              ]
-            : [],
-        };
-      });
-      threads.sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
-      onChange(threads);
+      const seq = ++snapshotSeq;
+      void (async () => {
+        const threads: ChatThread[] = await Promise.all(
+          snap.docs.map(async (docSnap) => {
+            const d = docSnap.data();
+            const participants: string[] = Array.isArray(d.participants) ? d.participants : [];
+            const peerId = participants.find((id) => id !== uid) ?? uid;
+            const names = (d.participantNames ?? {}) as Record<string, string>;
+            const streams = (d.participantStreams ?? {}) as Record<string, string>;
+            const updatedIso = toIsoString(d.updatedAt);
+            const decryptedPreview = d.lastMessageText
+              ? await decryptForChat(docSnap.id, peerId, d.lastMessageText, 'Encrypted message')
+              : '';
+            return {
+              id: docSnap.id,
+              peerId,
+              peerName: names[peerId] ?? 'Scholar',
+              peerStream: streams[peerId] ?? 'Study Peer',
+              lastMessageAt: updatedIso,
+              isOnline: false,
+              messages: decryptedPreview
+                ? [
+                    {
+                      id: 'preview',
+                      senderId: peerId,
+                      senderName: names[peerId] ?? 'Scholar',
+                      text: decryptedPreview,
+                      createdAt: updatedIso,
+                    },
+                  ]
+                : [],
+            };
+          })
+        );
+        if (seq !== snapshotSeq) return;
+        threads.sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
+        onChange(threads);
+      })();
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
@@ -590,24 +760,33 @@ export function subscribeDirectChats(
 
 export function subscribeChatMessages(
   chatId: string,
+  peerId: string,
   onChange: (messages: ChatMessage[]) => void
 ): Unsubscribe {
   const path = `chats/${chatId}/messages`;
   const q = query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'), limit(60));
+  let snapshotSeq = 0;
   return onSnapshot(
     q,
     (snap) => {
-      const messages: ChatMessage[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          senderId: d.senderId ?? '',
-          senderName: d.senderName ?? 'Scholar',
-          text: d.text ?? '',
-          createdAt: toIsoString(d.createdAt),
-        };
-      });
-      onChange(messages);
+      const seq = ++snapshotSeq;
+      void (async () => {
+        const messages: ChatMessage[] = await Promise.all(
+          snap.docs.map(async (docSnap) => {
+            const d = docSnap.data();
+            const text = await decryptForChat(chatId, peerId, d.text, 'Encrypted message');
+            return {
+              id: docSnap.id,
+              senderId: d.senderId ?? '',
+              senderName: d.senderName ?? 'Scholar',
+              text,
+              createdAt: toIsoString(d.createdAt),
+            };
+          })
+        );
+        if (seq !== snapshotSeq) return;
+        onChange(messages);
+      })();
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
@@ -673,12 +852,15 @@ export async function createTaskInDb(
   uid: string,
   task: Pick<StudyTask, 'text' | 'subject' | 'priority'>
 ): Promise<void> {
+  const cleanText = sanitizeBoundedText(task.text, BLUEPRINT_LIMITS.maxTaskTextLength);
+  if (!cleanText) return;
   const id = makeDocId('task');
   const path = `tasks/${id}`;
   try {
+    const encryptedText = await encryptForUser(cleanText, BLUEPRINT_LIMITS.maxTaskTextLength);
     await setDoc(doc(db, 'tasks', id), {
       uid,
-      text: sanitizeBoundedText(task.text, BLUEPRINT_LIMITS.maxTaskTextLength),
+      text: encryptedText,
       subject: sanitizeBoundedText(task.subject || 'General', BLUEPRINT_LIMITS.maxSubjectLength),
       priority: normalizePriority(task.priority),
       completed: false,
@@ -713,7 +895,7 @@ export async function updateTaskInDb(
   if (patch.text !== undefined) {
     const cleanText = sanitizeBoundedText(patch.text, BLUEPRINT_LIMITS.maxTaskTextLength);
     if (!cleanText) return;
-    updatePayload.text = cleanText;
+    updatePayload.text = await encryptForUser(cleanText, BLUEPRINT_LIMITS.maxTaskTextLength);
   }
   if (patch.subject !== undefined) {
     updatePayload.subject = sanitizeBoundedText(
@@ -763,8 +945,9 @@ export async function saveTimetableMapInDb(
 ): Promise<void> {
   const path = `users/${uid}`;
   try {
+    const encryptedTimetable = await encryptTimetableMap(timetable);
     await updateDoc(doc(db, 'users', uid), {
-      timetable,
+      timetable: encryptedTimetable,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -874,7 +1057,7 @@ export async function updateProfileInDb(
   }
   if (patch.bio !== undefined) {
     const clean = sanitizeBoundedText(patch.bio, BLUEPRINT_LIMITS.maxBioLength);
-    userPatch.bio = clean;
+    userPatch.bio = await encryptForUser(clean, BLUEPRINT_LIMITS.maxBioLength);
     pubPatch.bio = clean;
   }
   if (patch.age !== undefined) {
@@ -946,8 +1129,9 @@ export async function addGalleryItemInDb(
   };
   const nextGallery = [nextItem, ...currentGallery].slice(0, BLUEPRINT_LIMITS.maxGallery);
   try {
+    const encryptedGallery = await encryptGalleryArray(nextGallery);
     await updateDoc(doc(db, 'users', uid), {
-      gallery: nextGallery,
+      gallery: encryptedGallery,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -976,16 +1160,10 @@ export async function updateSettingsInDb(uid: string, nextSettings: AppSettings)
 
 export async function saveBookmarksInDb(uid: string, bookmarks: StudyBookmark[]): Promise<void> {
   const path = `users/${uid}`;
-  const sanitized = bookmarks
-    .slice(0, BLUEPRINT_LIMITS.maxBookmarks)
-    .map((bm) => ({
-      ...bm,
-      title: sanitizeBoundedText(bm.title, 120),
-      url: sanitizeSafeHttpUrl(bm.url) ?? 'https://www.doenets.lk',
-    }));
   try {
+    const encryptedBookmarks = await encryptBookmarksArray(bookmarks);
     await updateDoc(doc(db, 'users', uid), {
-      bookmarks: sanitized,
+      bookmarks: encryptedBookmarks,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1170,6 +1348,7 @@ export async function ensureDirectChatInDb(
 
 export async function sendDirectMessageInDb(
   chatId: string,
+  peerId: string,
   senderId: string,
   senderName: string,
   text: string
@@ -1179,15 +1358,19 @@ export async function sendDirectMessageInDb(
   const msgId = makeDocId('msg');
   const path = `chats/${chatId}/messages/${msgId}`;
   try {
+    const [encryptedMessage, encryptedPreview] = await Promise.all([
+      encryptForChat(chatId, peerId, cleanText, BLUEPRINT_LIMITS.maxChatMessageLength),
+      encryptForChat(chatId, peerId, cleanText.slice(0, 120), 500),
+    ]);
     const batch = writeBatch(db);
     batch.set(doc(db, 'chats', chatId, 'messages', msgId), {
       senderId,
       senderName: sanitizeBoundedText(senderName, BLUEPRINT_LIMITS.maxDisplayNameLength),
-      text: cleanText,
+      text: encryptedMessage,
       createdAt: serverTimestamp(),
     });
     batch.update(doc(db, 'chats', chatId), {
-      lastMessageText: cleanText.slice(0, 120),
+      lastMessageText: encryptedPreview,
       updatedAt: serverTimestamp(),
     });
     await batch.commit();

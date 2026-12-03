@@ -87,27 +87,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
       style={{
         background: isDark
           ? 'linear-gradient(155deg, #040914 0%, #071225 52%, #0b1b35 100%)'
-          : 'linear-gradient(155deg, #ffffff 0%, #f1f7ff 52%, #e6f1ff 100%)',
+          : '#ffffff',
       }}
     >
       {/* Subtle Studio Ambient Blooms & Drafting Dot Grid */}
       <div
         aria-hidden="true"
-        className="fixed -top-32 left-[-8%] w-[640px] h-[640px] rounded-full pointer-events-none opacity-85"
+        className="fixed -top-32 left-[-8%] w-[640px] h-[640px] rounded-full pointer-events-none"
         style={{
+          opacity: isDark ? 0.85 : 0.36,
           background: isDark
             ? 'radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, rgba(14, 165, 233, 0.05) 42%, transparent 70%)'
-            : 'radial-gradient(circle, rgba(186, 230, 253, 0.5) 0%, rgba(224, 242, 254, 0.2) 45%, transparent 70%)',
+            : 'radial-gradient(circle, rgba(186, 230, 253, 0.42) 0%, rgba(224, 242, 254, 0.15) 45%, transparent 70%)',
         }}
       />
       <div
         aria-hidden="true"
         className="fixed inset-0 pointer-events-none"
         style={{
-          opacity: isDark ? 0.22 : 0.42,
+          opacity: isDark ? 0.22 : 0.32,
           backgroundImage: isDark
             ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
-            : 'radial-gradient(#93c5fd 1px, transparent 1px)',
+            : 'radial-gradient(#bae6fd 1px, transparent 1px)',
           backgroundSize: '28px 28px',
         }}
       />
@@ -117,7 +118,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 backdrop-blur-md transition-opacity"
           style={{
-            background: isDark ? 'rgba(4, 9, 20, 0.86)' : 'rgba(241, 247, 255, 0.88)',
+            background: isDark ? 'rgba(4, 9, 20, 0.86)' : 'rgba(255, 255, 255, 0.84)',
           }}
         >
           <div className="glass-surface-strong rounded-3xl p-6 sm:p-10 max-w-lg w-full shadow-2xl">

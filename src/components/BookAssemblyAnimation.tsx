@@ -18,6 +18,8 @@ const ASSEMBLY_STEPS = [
   { code: '05', total: '05', label: 'Setting silk bookmark · Volume ready' },
 ] as const;
 
+const CYCLE_MS = 8500;
+
 export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
   themeMode = 'light',
   variant = 'loader',
@@ -31,19 +33,35 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
 
   useEffect(() => {
     setStepIndex(0);
-    const stepMs = 1700;
-    const interval = window.setInterval(() => {
-      setStepIndex((prev) => (prev + 1) % ASSEMBLY_STEPS.length);
-    }, stepMs);
-    return () => window.clearInterval(interval);
+    let start: number | null = null;
+    let rafId = 0;
+    const tick = (now: number) => {
+      if (start === null) {
+        start = now;
+      }
+      const rawElapsed = Math.max(0, now - start);
+      const elapsed = rawElapsed % CYCLE_MS;
+      const nextIndex = Math.max(
+        0,
+        Math.min(
+          ASSEMBLY_STEPS.length - 1,
+          Math.floor((elapsed / CYCLE_MS) * ASSEMBLY_STEPS.length),
+        ),
+      );
+      setStepIndex((prev) => (prev === nextIndex ? prev : nextIndex));
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
   }, [cycleKey]);
 
   const handleReplay = () => {
     setCycleKey((prev) => prev + 1);
   };
 
-  const currentStep = ASSEMBLY_STEPS[stepIndex];
-  const progressPercent = ((stepIndex + 1) / ASSEMBLY_STEPS.length) * 100;
+  const safeStepIndex = Math.max(0, Math.min(ASSEMBLY_STEPS.length - 1, stepIndex));
+  const currentStep = ASSEMBLY_STEPS[safeStepIndex] ?? ASSEMBLY_STEPS[0];
+  const progressPercent = ((safeStepIndex + 1) / ASSEMBLY_STEPS.length) * 100;
 
   const stageDimensions =
     variant === 'hero'
@@ -62,11 +80,11 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
         {/* Soft Architectural Ground Shadow */}
         <div
           aria-hidden="true"
-          className="absolute -bottom-7 left-1/2 -translate-x-1/2 w-[92%] h-14 rounded-full pointer-events-none"
+          className="book-ground-shadow absolute -bottom-7 left-1/2 w-[92%] h-14 rounded-full pointer-events-none"
           style={{
             background: isDark
-              ? 'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.22) 0%, rgba(2, 6, 23, 0.65) 45%, transparent 72%)'
-              : 'radial-gradient(ellipse at center, rgba(14, 116, 184, 0.16) 0%, rgba(14, 165, 233, 0.06) 48%, transparent 72%)',
+              ? 'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.24) 0%, rgba(2, 6, 23, 0.65) 45%, transparent 72%)'
+              : 'radial-gradient(ellipse at center, rgba(2, 132, 199, 0.20) 0%, rgba(56, 189, 248, 0.08) 48%, transparent 72%)',
           }}
         />
 
@@ -80,14 +98,14 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
             className={`absolute inset-0 rounded-[20px] border p-2.5 sm:p-3.5 transition-colors ${
               isDark
                 ? 'bg-gradient-to-b from-[#172b4d] via-[#10203a] to-[#0b1629] border-sky-400/40 shadow-[0_26px_64px_-16px_rgba(2,6,23,0.92),0_0_32px_rgba(56,189,248,0.12)]'
-                : 'bg-gradient-to-b from-slate-200 via-sky-100 to-slate-200 border-sky-300/90 shadow-[0_24px_56px_-16px_rgba(15,23,42,0.18)]'
+                : 'bg-gradient-to-b from-sky-200 via-sky-100 to-blue-200 border-sky-300/95 shadow-[0_24px_56px_-16px_rgba(2,132,199,0.22)]'
             }`}
             style={{ transformStyle: 'preserve-3d' }}
           >
             {/* Outer Cover Rim Lines (Tactile hardcover edge) */}
             <div
               className={`relative w-full h-full rounded-[13px] flex overflow-visible ${
-                isDark ? 'bg-[#091223] ring-1 ring-sky-400/20' : 'bg-slate-100 ring-1 ring-sky-200/80'
+                isDark ? 'bg-[#091223] ring-1 ring-sky-400/20' : 'bg-sky-100/90 ring-1 ring-sky-200/90'
               }`}
               style={{ transformStyle: 'preserve-3d' }}
             >
@@ -113,7 +131,7 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                 className={`book-folio-left absolute left-0 top-0 w-1/2 h-full rounded-l-[12px] border-r p-3.5 sm:p-5 flex flex-col justify-between overflow-hidden ${
                   isDark
                     ? 'bg-gradient-to-r from-[#0e1d36] via-[#132544] to-[#172c50] border-sky-400/25 text-sky-100'
-                    : 'bg-gradient-to-r from-sky-50/90 via-white to-white border-sky-200 text-slate-800'
+                    : 'bg-gradient-to-r from-sky-100/85 via-white to-white border-sky-200 text-slate-800'
                 }`}
               >
                 {/* Stacked Paper Left Edge */}
@@ -121,7 +139,7 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                   className={`absolute left-0 top-1 bottom-1 w-2 ${
                     isDark
                       ? 'bg-[repeating-linear-gradient(90deg,rgba(56,189,248,0.12)_0px,rgba(56,189,248,0.12)_1px,transparent_1px,transparent_3px)]'
-                      : 'bg-[repeating-linear-gradient(90deg,rgba(148,163,184,0.28)_0px,rgba(148,163,184,0.28)_1px,transparent_1px,transparent_3px)]'
+                      : 'bg-[repeating-linear-gradient(90deg,rgba(14,116,184,0.22)_0px,rgba(14,116,184,0.22)_1px,transparent_1px,transparent_3px)]'
                   }`}
                 />
                 <div className="space-y-2 sm:space-y-2.5 pl-1.5">
@@ -131,12 +149,12 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                     </span>
                     <span className="text-slate-400">101</span>
                   </div>
-                  <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-slate-200'}`} />
+                  <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-sky-200/80'}`} />
 
                   {/* Vector Force & Motion Diagram */}
                   <svg viewBox="0 0 180 62" className="w-full h-11 sm:h-16">
-                    <line x1="8" y1="52" x2="172" y2="52" stroke={isDark ? '#1e3a5f' : '#cbd5e1'} strokeWidth="1" />
-                    <line x1="18" y1="8" x2="18" y2="56" stroke={isDark ? '#1e3a5f' : '#cbd5e1'} strokeWidth="1" />
+                    <line x1="8" y1="52" x2="172" y2="52" stroke={isDark ? '#1e3a5f' : '#bae6fd'} strokeWidth="1" />
+                    <line x1="18" y1="8" x2="18" y2="56" stroke={isDark ? '#1e3a5f' : '#bae6fd'} strokeWidth="1" />
                     <path
                       d="M 18 46 Q 58 8, 96 34 T 166 18"
                       fill="none"
@@ -148,13 +166,13 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                   </svg>
 
                   <div className="space-y-1.5">
-                    <div className={`h-1.5 w-[88%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-slate-200'}`} />
-                    <div className={`h-1.5 w-[72%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
-                    <div className={`h-1.5 w-[80%] rounded hidden sm:block ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
+                    <div className={`h-1.5 w-[88%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-sky-200/75'}`} />
+                    <div className={`h-1.5 w-[72%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-100'}`} />
+                    <div className={`h-1.5 w-[80%] rounded hidden sm:block ${isDark ? 'bg-sky-400/15' : 'bg-sky-100'}`} />
                   </div>
                 </div>
 
-                <div className="pl-1.5 flex items-center justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 dark:text-slate-400 border-t border-slate-200/70 dark:border-sky-400/15 pt-1.5">
+                <div className="pl-1.5 flex items-center justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 dark:text-slate-400 border-t border-sky-200/70 dark:border-sky-400/15 pt-1.5">
                   <span>F = dp/dt</span>
                   <span className="tabular-nums">Ch. 01</span>
                 </div>
@@ -167,7 +185,7 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                 className={`book-folio-right absolute right-0 top-0 w-1/2 h-full rounded-r-[12px] p-3.5 sm:p-5 flex flex-col justify-between overflow-hidden ${
                   isDark
                     ? 'bg-gradient-to-l from-[#0e1d36] via-[#132544] to-[#172c50] text-sky-100'
-                    : 'bg-gradient-to-l from-sky-50/90 via-white to-white text-slate-800'
+                    : 'bg-gradient-to-l from-sky-100/85 via-white to-white text-slate-800'
                 }`}
               >
                 {/* Stacked Paper Right Edge */}
@@ -175,7 +193,7 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                   className={`absolute right-0 top-1 bottom-1 w-2 ${
                     isDark
                       ? 'bg-[repeating-linear-gradient(90deg,rgba(56,189,248,0.12)_0px,rgba(56,189,248,0.12)_1px,transparent_1px,transparent_3px)]'
-                      : 'bg-[repeating-linear-gradient(90deg,rgba(148,163,184,0.28)_0px,rgba(148,163,184,0.28)_1px,transparent_1px,transparent_3px)]'
+                      : 'bg-[repeating-linear-gradient(90deg,rgba(14,116,184,0.22)_0px,rgba(14,116,184,0.22)_1px,transparent_1px,transparent_3px)]'
                   }`}
                 />
                 <div className="space-y-2 sm:space-y-2.5 pr-1.5">
@@ -185,19 +203,19 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                       02. Calculus
                     </span>
                   </div>
-                  <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-slate-200'}`} />
+                  <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-sky-200/80'}`} />
 
                   <div className="space-y-1.5 pt-0.5">
                     <div className={`h-2 w-[66%] rounded ${isDark ? 'bg-sky-300/25' : 'bg-sky-100'}`} />
-                    <div className={`h-1.5 w-[92%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
-                    <div className={`h-1.5 w-[80%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
+                    <div className={`h-1.5 w-[92%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-100/90'}`} />
+                    <div className={`h-1.5 w-[80%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-100/80'}`} />
                   </div>
 
                   {/* Integral Area Shade Diagram */}
                   <svg viewBox="0 0 180 54" className="w-full h-10 sm:h-14">
                     <path
                       d="M 16 46 C 48 44, 72 14, 114 20 C 138 24, 152 12, 166 10 L 166 46 Z"
-                      fill={isDark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(14, 165, 233, 0.12)'}
+                      fill={isDark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(14, 165, 233, 0.14)'}
                     />
                     <path
                       d="M 16 46 C 48 44, 72 14, 114 20 C 138 24, 152 12, 166 10"
@@ -205,11 +223,11 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                       stroke={isDark ? '#38bdf8' : '#0284c7'}
                       strokeWidth="1.6"
                     />
-                    <line x1="12" y1="46" x2="170" y2="46" stroke={isDark ? '#1e3a5f' : '#cbd5e1'} strokeWidth="1" />
+                    <line x1="12" y1="46" x2="170" y2="46" stroke={isDark ? '#1e3a5f' : '#bae6fd'} strokeWidth="1" />
                   </svg>
                 </div>
 
-                <div className="pr-1.5 flex items-center justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 dark:text-slate-400 border-t border-slate-200/70 dark:border-sky-400/15 pt-1.5">
+                <div className="pr-1.5 flex items-center justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 dark:text-slate-400 border-t border-sky-200/70 dark:border-sky-400/15 pt-1.5">
                   <span>∫ u dv = uv − ∫ v du</span>
                   <span className="tabular-nums">Ch. 02</span>
                 </div>
@@ -222,21 +240,21 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                 style={{
                   background: isDark
                     ? 'linear-gradient(90deg, transparent 0%, rgba(2,6,23,0.7) 48%, rgba(56,189,248,0.22) 50%, rgba(2,6,23,0.7) 52%, transparent 100%)'
-                    : 'linear-gradient(90deg, transparent 0%, rgba(15,23,42,0.12) 48%, rgba(14,116,184,0.18) 50%, rgba(15,23,42,0.12) 52%, transparent 100%)',
+                    : 'linear-gradient(90deg, transparent 0%, rgba(14,116,184,0.12) 48%, rgba(2,132,199,0.22) 50%, rgba(14,116,184,0.12) 52%, transparent 100%)',
                 }}
               />
 
               {/* ========================================================== */}
-              {/* LEAF 1: DUAL-SIDED PAGE TURNING FROM RIGHT TO LEFT         */}
+              {/* LEAF 1: DUAL-SIDED FLOATING PAGE TURNING RIGHT -> LEFT     */}
               {/* Front: Organic Chemistry -> Back: Wave Optics              */}
               {/* ========================================================== */}
-              <div className="book-assemble-leaf book-assemble-leaf-1 absolute right-0 top-0 w-1/2 h-full z-25">
+              <div className="book-assemble-leaf book-assemble-leaf-1 absolute right-0 top-0 w-1/2 h-full z-[25]">
                 {/* Front Face (Right-facing as it arrives) */}
                 <div
-                  className={`backface-hidden absolute inset-0 rounded-r-[12px] border p-3.5 sm:p-5 flex flex-col justify-between ${
+                  className={`backface-hidden absolute inset-0 rounded-r-[12px] border p-3.5 sm:p-5 flex flex-col justify-between overflow-hidden ${
                     isDark
                       ? 'bg-gradient-to-r from-[#132544] to-[#1a335c] border-sky-400/40 text-sky-100 shadow-[-8px_8px_24px_rgba(2,6,23,0.75)]'
-                      : 'bg-gradient-to-r from-[#f8fbff] to-white border-sky-200 text-slate-800 shadow-[-8px_8px_20px_rgba(15,23,42,0.10)]'
+                      : 'bg-gradient-to-r from-[#f0f8ff] via-white to-[#e6f3ff] border-sky-300/85 text-slate-800 shadow-[-8px_8px_22px_rgba(2,132,199,0.14)]'
                   }`}
                 >
                   <div className="space-y-2">
@@ -244,7 +262,7 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                       <span className="text-slate-400">103</span>
                       <span className="font-semibold text-sky-700 dark:text-sky-300">03. Chemistry</span>
                     </div>
-                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-slate-200'}`} />
+                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-sky-200/80'}`} />
                     {/* Benzene Hexagonal Ring Graphic */}
                     <svg viewBox="0 0 120 64" className="w-full h-11 sm:h-16">
                       <polygon
@@ -255,10 +273,10 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                       />
                       <circle cx="60" cy="33" r="11" fill="none" stroke={isDark ? '#7dd3fc' : '#0ea5e9'} strokeWidth="1.2" strokeDasharray="3 2" />
                     </svg>
-                    <div className={`h-1.5 w-[82%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-slate-200'}`} />
-                    <div className={`h-1.5 w-[64%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
+                    <div className={`h-1.5 w-[82%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-sky-200/75'}`} />
+                    <div className={`h-1.5 w-[64%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-100'}`} />
                   </div>
-                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-slate-200/70 dark:border-sky-400/15 pt-1.5">
+                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-sky-200/70 dark:border-sky-400/15 pt-1.5">
                     <span>Kp = Kc(RT)^Δn</span>
                     <span>A/L</span>
                   </div>
@@ -266,10 +284,10 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
 
                 {/* Back Face (Visible once folded onto Left Stack) */}
                 <div
-                  className={`backface-hidden absolute inset-0 rounded-l-[12px] border p-3.5 sm:p-5 flex flex-col justify-between ${
+                  className={`backface-hidden absolute inset-0 rounded-l-[12px] border p-3.5 sm:p-5 flex flex-col justify-between overflow-hidden ${
                     isDark
                       ? 'bg-gradient-to-l from-[#132544] to-[#1a335c] border-sky-400/40 text-sky-100 shadow-[8px_8px_24px_rgba(2,6,23,0.75)]'
-                      : 'bg-gradient-to-l from-[#f8fbff] to-white border-sky-200 text-slate-800 shadow-[8px_8px_20px_rgba(15,23,42,0.10)]'
+                      : 'bg-gradient-to-l from-[#f0f8ff] via-white to-[#e6f3ff] border-sky-300/85 text-slate-800 shadow-[8px_8px_22px_rgba(2,132,199,0.14)]'
                   }`}
                   style={{ transform: 'rotateY(180deg)' }}
                 >
@@ -278,7 +296,7 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                       <span className="font-semibold text-sky-700 dark:text-sky-300">04. Wave Optics</span>
                       <span className="text-slate-400">104</span>
                     </div>
-                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-slate-200'}`} />
+                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-sky-200/80'}`} />
                     <svg viewBox="0 0 180 56" className="w-full h-11 sm:h-15">
                       <path
                         d="M 10 28 Q 30 6, 50 28 T 90 28 T 130 28 T 170 28"
@@ -286,12 +304,12 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                         stroke={isDark ? '#38bdf8' : '#0284c7'}
                         strokeWidth="1.8"
                       />
-                      <line x1="10" y1="28" x2="170" y2="28" stroke={isDark ? '#1e3a5f' : '#cbd5e1'} strokeWidth="1" strokeDasharray="3 3" />
+                      <line x1="10" y1="28" x2="170" y2="28" stroke={isDark ? '#1e3a5f' : '#bae6fd'} strokeWidth="1" strokeDasharray="3 3" />
                     </svg>
-                    <div className={`h-1.5 w-[86%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-slate-200'}`} />
-                    <div className={`h-1.5 w-[70%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
+                    <div className={`h-1.5 w-[86%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-sky-200/75'}`} />
+                    <div className={`h-1.5 w-[70%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-100'}`} />
                   </div>
-                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-slate-200/70 dark:border-sky-400/15 pt-1.5">
+                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-sky-200/70 dark:border-sky-400/15 pt-1.5">
                     <span>λ = v / f</span>
                     <span>Ch. 04</span>
                   </div>
@@ -304,10 +322,10 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
               {/* ========================================================== */}
               <div className="book-assemble-leaf book-assemble-leaf-2 absolute right-0 top-0 w-1/2 h-full z-30">
                 <div
-                  className={`backface-hidden absolute inset-0 rounded-r-[12px] border p-3.5 sm:p-5 flex flex-col justify-between ${
+                  className={`backface-hidden absolute inset-0 rounded-r-[12px] border p-3.5 sm:p-5 flex flex-col justify-between overflow-hidden ${
                     isDark
                       ? 'bg-gradient-to-r from-[#15294c] to-[#1e3966] border-sky-400/45 text-sky-100 shadow-[-8px_8px_24px_rgba(2,6,23,0.75)]'
-                      : 'bg-gradient-to-r from-white to-sky-50/70 border-sky-200 text-slate-800 shadow-[-8px_8px_20px_rgba(15,23,42,0.10)]'
+                      : 'bg-gradient-to-r from-white via-[#f5faff] to-[#e6f3ff] border-sky-300/85 text-slate-800 shadow-[-8px_8px_22px_rgba(2,132,199,0.14)]'
                   }`}
                 >
                   <div className="space-y-2">
@@ -315,23 +333,23 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                       <span className="text-slate-400">105</span>
                       <span className="font-semibold text-sky-700 dark:text-sky-300">05. Thermo</span>
                     </div>
-                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-slate-200'}`} />
+                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-sky-200/80'}`} />
                     <div className={`h-2 w-[70%] rounded mt-1 ${isDark ? 'bg-sky-300/25' : 'bg-sky-100'}`} />
-                    <div className={`h-1.5 w-[90%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-200'}`} />
-                    <div className={`h-1.5 w-[76%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
-                    <div className={`h-1.5 w-[84%] rounded hidden sm:block ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
+                    <div className={`h-1.5 w-[90%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-200/75'}`} />
+                    <div className={`h-1.5 w-[76%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-100'}`} />
+                    <div className={`h-1.5 w-[84%] rounded hidden sm:block ${isDark ? 'bg-sky-400/15' : 'bg-sky-100'}`} />
                   </div>
-                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-slate-200/70 dark:border-sky-400/15 pt-1.5">
+                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-sky-200/70 dark:border-sky-400/15 pt-1.5">
                     <span>ΔU = Q − W</span>
                     <span>Ch. 05</span>
                   </div>
                 </div>
 
                 <div
-                  className={`backface-hidden absolute inset-0 rounded-l-[12px] border p-3.5 sm:p-5 flex flex-col justify-between ${
+                  className={`backface-hidden absolute inset-0 rounded-l-[12px] border p-3.5 sm:p-5 flex flex-col justify-between overflow-hidden ${
                     isDark
                       ? 'bg-gradient-to-l from-[#15294c] to-[#1e3966] border-sky-400/45 text-sky-100 shadow-[8px_8px_24px_rgba(2,6,23,0.75)]'
-                      : 'bg-gradient-to-l from-white to-sky-50/70 border-sky-200 text-slate-800 shadow-[8px_8px_20px_rgba(15,23,42,0.10)]'
+                      : 'bg-gradient-to-l from-white via-[#f5faff] to-[#e6f3ff] border-sky-300/85 text-slate-800 shadow-[8px_8px_22px_rgba(2,132,199,0.14)]'
                   }`}
                   style={{ transform: 'rotateY(180deg)' }}
                 >
@@ -340,16 +358,16 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
                       <span className="font-semibold text-sky-700 dark:text-sky-300">06. Dynamics</span>
                       <span className="text-slate-400">106</span>
                     </div>
-                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-slate-200'}`} />
+                    <div className={`h-[1px] ${isDark ? 'bg-sky-400/25' : 'bg-sky-200/80'}`} />
                     <svg viewBox="0 0 160 56" className="w-full h-11 sm:h-15">
                       <circle cx="80" cy="28" r="18" fill="none" stroke={isDark ? '#38bdf8' : '#0284c7'} strokeWidth="1.6" />
                       <circle cx="80" cy="28" r="4" fill={isDark ? '#7dd3fc' : '#0ea5e9'} />
                       <line x1="80" y1="28" x2="98" y2="28" stroke={isDark ? '#7dd3fc' : '#0284c7'} strokeWidth="1.3" />
                     </svg>
-                    <div className={`h-1.5 w-[85%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-slate-200'}`} />
-                    <div className={`h-1.5 w-[68%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-slate-100'}`} />
+                    <div className={`h-1.5 w-[85%] rounded ${isDark ? 'bg-sky-400/20' : 'bg-sky-200/75'}`} />
+                    <div className={`h-1.5 w-[68%] rounded ${isDark ? 'bg-sky-400/15' : 'bg-sky-100'}`} />
                   </div>
-                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-slate-200/70 dark:border-sky-400/15 pt-1.5">
+                  <div className="flex justify-between text-[7px] sm:text-[9px] font-mono text-slate-400 border-t border-sky-200/70 dark:border-sky-400/15 pt-1.5">
                     <span>τ = I · α</span>
                     <span>Ch. 06</span>
                   </div>
@@ -359,12 +377,12 @@ export const BookAssemblyAnimation: React.FC<BookAssemblyAnimationProps> = ({
               {/* ========================================================== */}
               {/* LEAF 3: TOP RIGHT FINISHING PAGE (Biology & Study Notes)   */}
               {/* ========================================================== */}
-              <div className="book-assemble-leaf book-assemble-leaf-3 absolute right-0 top-0 w-1/2 h-full z-28">
+              <div className="book-assemble-leaf book-assemble-leaf-3 absolute right-0 top-0 w-1/2 h-full z-[28]">
                 <div
-                  className={`backface-hidden absolute inset-0 rounded-r-[12px] border p-3.5 sm:p-5 flex flex-col justify-between ${
+                  className={`backface-hidden absolute inset-0 rounded-r-[12px] border p-3.5 sm:p-5 flex flex-col justify-between overflow-hidden ${
                     isDark
                       ? 'bg-gradient-to-r from-[#162b50] to-[#213e70] border-sky-400/50 text-sky-100 shadow-[-8px_8px_24px_rgba(2,6,23,0.8)]'
-                      : 'bg-gradient-to-r from-[#f8fbff] to-white border-sky-200/90 text-slate-800 shadow-[-8px_8px_22px_rgba(15,23,42,0.12)]'
+                      : 'bg-gradient-to-r from-[#f0f8ff] via-white to-[#e6f3ff] border-sky-300/90 text-slate-800 shadow-[-8px_8px_22px_rgba(2,132,199,0.16)]'
                   }`}
                 >
                   <div className="space-y-2">

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { Router, type Response } from 'express';
 import { BoundedTtlCache } from '../cache/ttlCache.ts';
@@ -8,11 +9,17 @@ import {
   type CachedPayloadWithEtag,
 } from '../data/curriculumCatalog.ts';
 import { ApkReleaseStore, ApkUploadError } from '../lib/apkReleaseStore.ts';
+import {
+  parseResourceFileKey,
+  ResourceFileStore,
+  ResourceUploadError,
+} from '../lib/resourceFileStore.ts';
 import { requireVerifiedAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
 import { createRateLimiter } from '../middleware/rateLimit.ts';
 import { enforceNoCacheApi, enforceStrictApiOrigin } from '../middleware/security.ts';
 
 const apkReleaseStore = new ApkReleaseStore({ r2Config: SERVER_CONFIG.r2 });
+const resourceFileStore = new ResourceFileStore({ r2Config: SERVER_CONFIG.r2 });
 
 function decodeHeaderValue(raw: string | string[] | undefined): string {
   const first = Array.isArray(raw) ? raw[0] : raw;
@@ -105,6 +112,168 @@ export function createApiRouter(): Router {
         privacyPolicy: 'strict-isolated',
         serverTime: new Date().toISOString(),
       });
+    }
+  );
+
+  // Scoped AES-256 key derivation for private user workspace & tasks (never cached, zero secret exposure)
+  router.get(
+    '/v1/security/vault-keys',
+    requireVerifiedAuth,
+    readRateLimit,
+    enforceNoCacheApi,
+    (req: AuthenticatedRequest, res) => {
+      const user = req.authUser!;
+      const masterKey = SERVER_CONFIG.dataEncryptionKey;
+      if (!masterKey) {
+        res.status(200).json({ encryptionEnabled: false, userKey: null });
+        return;
+      }
+      const userKey = crypto
+        .createHmac('sha256', masterKey)
+        .update(`user:${user.uid}`)
+        .digest('base64url');
+      res.status(200).json({ encryptionEnabled: true, userKey });
+    }
+  );
+
+  // Scoped AES-256 key derivation for 1:1 private scholar chat (verified participant-derived only)
+  router.post(
+    '/v1/security/chat-key',
+    requireVerifiedAuth,
+    readRateLimit,
+    enforceNoCacheApi,
+    (req: AuthenticatedRequest, res) => {
+      const user = req.authUser!;
+      const body = req.body as Record<string, unknown> | null;
+      const peerUid = typeof body?.peerUid === 'string' ? body.peerUid.trim() : '';
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(peerUid) || peerUid === user.uid) {
+        res.status(400).json({ error: 'Valid peer identifier is required.' });
+        return;
+      }
+
+      const masterKey = SERVER_CONFIG.dataEncryptionKey;
+      const chatId = [user.uid, peerUid].sort().join('_').slice(0, 128);
+      if (!masterKey) {
+        res.status(200).json({ encryptionEnabled: false, chatId, chatKey: null });
+        return;
+      }
+
+      const chatKey = crypto
+        .createHmac('sha256', masterKey)
+        .update(`chat:${chatId}`)
+        .digest('base64url');
+      res.status(200).json({ encryptionEnabled: true, chatId, chatKey });
+    }
+  );
+
+  // Public Study Notes & Past Papers R2 upload (authenticated users; not encrypted to avoid wasted server load)
+  router.post(
+    '/v1/resources/upload',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      const user = req.authUser!;
+      const rawFileName = decodeHeaderValue(req.headers['x-resource-filename']);
+      const contentLengthHeader = req.headers['content-length'];
+      const contentLength =
+        typeof contentLengthHeader === 'string' && contentLengthHeader.trim() !== ''
+          ? Number(contentLengthHeader)
+          : undefined;
+
+      try {
+        const stored = await resourceFileStore.saveResourceStream(req, {
+          ownerUid: user.uid,
+          rawFileName,
+          contentLength,
+        });
+        res.status(201).json(stored);
+      } catch (err) {
+        req.resume();
+        if (err instanceof ResourceUploadError) {
+          res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
+          return;
+        }
+        res.status(500).json({ error: 'Failed to store study material file.' });
+      }
+    }
+  );
+
+  // Authenticated download / preview for uploaded study PDFs & notes
+  router.get(
+    '/v1/resources/file',
+    requireVerifiedAuth,
+    readRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      const rawKey = typeof req.query.key === 'string' ? req.query.key : '';
+      const target = await resourceFileStore.getDownloadTarget(rawKey);
+      if (!target) {
+        res.status(404).json({ error: 'Study file not found.' });
+        return;
+      }
+
+      if (target.kind === 'redirect') {
+        res.status(200).json({ redirectUrl: target.redirectUrl, fileName: target.fileName });
+        return;
+      }
+
+      res.setHeader('Content-Type', target.contentType);
+      res.setHeader('Content-Disposition', `inline; filename="${target.fileName}"`);
+      if (target.sizeBytes !== undefined) {
+        res.setHeader('Content-Length', String(target.sizeBytes));
+      }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      let stream;
+      try {
+        stream =
+          target.kind === 'r2-stream'
+            ? await target.openStream()
+            : fs.createReadStream(target.filePath);
+      } catch {
+        if (!res.headersSent) {
+          res.status(404).json({ error: 'Study file not found.' });
+        }
+        return;
+      }
+
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'Unable to read study file.' });
+        } else {
+          res.destroy();
+        }
+      });
+
+      req.on('close', () => {
+        if (!stream.destroyed) stream.destroy();
+      });
+
+      stream.pipe(res);
+    }
+  );
+
+  // Owner or admin deletion of uploaded study file from R2 / local storage
+  router.delete(
+    '/v1/resources/file',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      const user = req.authUser!;
+      const rawKey = typeof req.query.key === 'string' ? req.query.key : '';
+      const parsed = parseResourceFileKey(rawKey);
+      if (!parsed) {
+        res.status(400).json({ error: 'Invalid study file key.' });
+        return;
+      }
+      if (parsed.ownerUid !== user.uid && !user.isAdmin) {
+        res.status(403).json({ error: 'Only the uploader or administrator can delete this file.' });
+        return;
+      }
+      await resourceFileStore.deleteResourceFile(rawKey);
+      res.status(200).json({ deleted: true });
     }
   );
 

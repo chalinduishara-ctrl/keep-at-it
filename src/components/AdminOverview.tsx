@@ -54,7 +54,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-800/45 border border-sky-100 dark:border-white/10">
+          <div className="p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10">
             <Users className="w-4 h-4 text-sky-600 dark:text-sky-400 mb-2" />
             <p className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
               {peers.length + 1}
@@ -63,21 +63,21 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               Public Scholars ({onlineScholars} online)
             </p>
           </div>
-          <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-800/45 border border-sky-100 dark:border-white/10">
+          <div className="p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10">
             <BookOpen className="w-4 h-4 text-sky-600 dark:text-sky-400 mb-2" />
             <p className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
               {resources.length}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">Study Materials</p>
           </div>
-          <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-800/45 border border-sky-100 dark:border-white/10">
+          <div className="p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10">
             <MessageSquare className="w-4 h-4 text-sky-600 dark:text-sky-400 mb-2" />
             <p className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
               {posts.length}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">Community Posts</p>
           </div>
-          <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-800/45 border border-sky-100 dark:border-white/10">
+          <div className="p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10">
             <Users className="w-4 h-4 text-sky-600 dark:text-sky-400 mb-2" />
             <p className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
               {groups.length}
@@ -94,7 +94,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             {resources.map((res) => (
               <div
                 key={res.id}
-                className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/45 border border-sky-100 dark:border-white/10 flex items-center justify-between gap-3"
+                className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{res.title}</p>
@@ -123,7 +123,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             {posts.map((post) => (
               <div
                 key={post.id}
-                className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/45 border border-sky-100 dark:border-white/10 flex items-center justify-between gap-3"
+                className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{post.userName}</p>

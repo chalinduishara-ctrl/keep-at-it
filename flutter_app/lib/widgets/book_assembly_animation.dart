@@ -105,21 +105,23 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
             final tiltY = -0.05 + idlePhase * 0.035;
 
             final leftFolioT =
-                Curves.easeOutBack.transform(((t - 0.10) / 0.22).clamp(0.0, 1.0));
+                Curves.easeOutCubic.transform(((t - 0.08) / 0.22).clamp(0.0, 1.0));
             final rightFolioT =
-                Curves.easeOutBack.transform(((t - 0.18) / 0.22).clamp(0.0, 1.0));
+                Curves.easeOutCubic.transform(((t - 0.16) / 0.22).clamp(0.0, 1.0));
 
             final leaf1T =
-                Curves.easeInOutCubic.transform(((t - 0.30) / 0.24).clamp(0.0, 1.0));
+                Curves.easeInOutCubic.transform(((t - 0.26) / 0.28).clamp(0.0, 1.0));
             final leaf2T =
-                Curves.easeInOutCubic.transform(((t - 0.46) / 0.24).clamp(0.0, 1.0));
+                Curves.easeInOutCubic.transform(((t - 0.44) / 0.28).clamp(0.0, 1.0));
             final leaf3T =
-                Curves.easeOutCubic.transform(((t - 0.64) / 0.20).clamp(0.0, 1.0));
+                Curves.easeOutCubic.transform(((t - 0.64) / 0.22).clamp(0.0, 1.0));
             final ribbonT =
                 Curves.easeOutBack.transform(((t - 0.78) / 0.18).clamp(0.0, 1.0));
 
-            final leaf1Angle = -leaf1T * math.pi;
-            final leaf2Angle = -leaf2T * math.pi;
+            final leaf1Arc = math.sin(leaf1T * math.pi);
+            final leaf2Arc = math.sin(leaf2T * math.pi);
+            final leaf1Angle = -leaf1T * math.pi * 0.985;
+            final leaf2Angle = -leaf2T * math.pi * 0.985;
             final halfPageW = (bookW - bookW * 0.052) / 2;
 
             return Column(
@@ -189,16 +191,16 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                           Color(0xFF0B1629),
                                         ]
                                       : [
-                                          EduxColors.slate200,
                                           EduxColors.sky100,
-                                          EduxColors.slate200,
+                                          const Color(0xFFDBEAFE),
+                                          EduxColors.sky200,
                                         ],
                                 ),
                                 boxShadow: [
                                   BoxShadow(
                                     color: isDark
                                         ? const Color(0xFF020617).withOpacity(0.85)
-                                        : EduxColors.slate900.withOpacity(0.18),
+                                        : const Color(0xFF0E74B8).withOpacity(0.18),
                                     blurRadius: 34,
                                     offset: const Offset(0, 16),
                                   ),
@@ -258,7 +260,7 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                     ],
                                   ),
 
-                                  // LAYER 1: Foundation Folio Left (01. Mechanics)
+                                  // LAYER 1: Foundation Folio Left (01. Mechanics) glides softly from air
                                   Positioned(
                                     left: 0,
                                     top: 0,
@@ -267,22 +269,25 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                     child: Opacity(
                                       opacity: leftFolioT.clamp(0.0, 1.0),
                                       child: Transform.translate(
-                                        offset: Offset(0, (1 - leftFolioT) * -16),
-                                        child: _FolioPageCard(
-                                          isLeft: true,
-                                          isDark: isDark,
-                                          scale: compactScale,
-                                          headerLeft: '01. Mechanics',
-                                          headerRight: '101',
-                                          footerLeft: 'F = dp/dt',
-                                          footerRight: 'Ch. 01',
-                                          diagramType: _PageDiagramType.mechanics,
+                                        offset: Offset((1 - leftFolioT) * -14, (1 - leftFolioT) * -22),
+                                        child: Transform.rotate(
+                                          angle: (1 - leftFolioT) * -0.05,
+                                          child: _FolioPageCard(
+                                            isLeft: true,
+                                            isDark: isDark,
+                                            scale: compactScale,
+                                            headerLeft: '01. Mechanics',
+                                            headerRight: '101',
+                                            footerLeft: 'F = dp/dt',
+                                            footerRight: 'Ch. 01',
+                                            diagramType: _PageDiagramType.mechanics,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
 
-                                  // LAYER 2: Foundation Folio Right (02. Calculus)
+                                  // LAYER 2: Foundation Folio Right (02. Calculus) glides softly from air
                                   Positioned(
                                     right: 0,
                                     top: 0,
@@ -291,16 +296,19 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                     child: Opacity(
                                       opacity: rightFolioT.clamp(0.0, 1.0),
                                       child: Transform.translate(
-                                        offset: Offset(0, (1 - rightFolioT) * -16),
-                                        child: _FolioPageCard(
-                                          isLeft: false,
-                                          isDark: isDark,
-                                          scale: compactScale,
-                                          headerLeft: '102',
-                                          headerRight: '02. Calculus',
-                                          footerLeft: '∫ u dv = uv − ∫ v du',
-                                          footerRight: 'Ch. 02',
-                                          diagramType: _PageDiagramType.calculus,
+                                        offset: Offset((1 - rightFolioT) * 14, (1 - rightFolioT) * -22),
+                                        child: Transform.rotate(
+                                          angle: (1 - rightFolioT) * 0.05,
+                                          child: _FolioPageCard(
+                                            isLeft: false,
+                                            isDark: isDark,
+                                            scale: compactScale,
+                                            headerLeft: '102',
+                                            headerRight: '02. Calculus',
+                                            footerLeft: '∫ u dv = uv − ∫ v du',
+                                            footerRight: 'Ch. 02',
+                                            diagramType: _PageDiagramType.calculus,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -333,87 +341,143 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                     ),
                                   ),
 
-                                  // LEAF 1: Dual-sided flipping (Chemistry -> Wave Optics)
-                                  if (t >= 0.28)
+                                  // Sweeping Cast Shadows Beneath Turning Leaves 1 & 2
+                                  if (t >= 0.26 && leaf1Arc > 0.03)
+                                    Positioned(
+                                      top: 6,
+                                      bottom: 6,
+                                      left: ((1.0 - leaf1T) * (halfPageW + 10))
+                                          .clamp(4.0, (bookW - bookW * 0.052) - halfPageW * 0.45),
+                                      width: halfPageW * 0.46,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(18),
+                                          gradient: RadialGradient(
+                                            colors: [
+                                              (isDark ? const Color(0xFF020617) : EduxColors.slate900)
+                                                  .withOpacity((isDark ? 0.44 : 0.16) * leaf1Arc),
+                                              Colors.transparent,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (t >= 0.44 && leaf2Arc > 0.03)
+                                    Positioned(
+                                      top: 6,
+                                      bottom: 6,
+                                      left: ((1.0 - leaf2T) * (halfPageW + 10))
+                                          .clamp(4.0, (bookW - bookW * 0.052) - halfPageW * 0.45),
+                                      width: halfPageW * 0.46,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(18),
+                                          gradient: RadialGradient(
+                                            colors: [
+                                              (isDark ? const Color(0xFF020617) : EduxColors.slate900)
+                                                  .withOpacity((isDark ? 0.44 : 0.16) * leaf2Arc),
+                                              Colors.transparent,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                  // LEAF 1: Airborne dual-sided flipping (Chemistry -> Wave Optics)
+                                  if (t >= 0.26)
                                     Positioned(
                                       right: 0,
                                       top: 0,
                                       bottom: 0,
                                       width: halfPageW,
-                                      child: Transform(
-                                        alignment: Alignment.centerLeft,
-                                        transform: Matrix4.identity()
-                                          ..setEntry(3, 2, 0.0014)
-                                          ..rotateY(leaf1Angle),
-                                        child: leaf1Angle.abs() <= math.pi / 2
-                                            ? _FolioPageCard(
-                                                isLeft: false,
-                                                isDark: isDark,
-                                                scale: compactScale,
-                                                headerLeft: '103',
-                                                headerRight: '03. Chemistry',
-                                                footerLeft: 'Kp = Kc(RT)^Δn',
-                                                footerRight: 'A/L',
-                                                diagramType: _PageDiagramType.chemistry,
-                                              )
-                                            : Transform(
-                                                alignment: Alignment.center,
-                                                transform: Matrix4.rotationY(math.pi),
-                                                child: _FolioPageCard(
-                                                  isLeft: true,
+                                      child: Transform.translate(
+                                        offset: Offset(0, -leaf1Arc * 22.0),
+                                        child: Transform(
+                                          alignment: Alignment.centerLeft,
+                                          transform: Matrix4.identity()
+                                            ..setEntry(3, 2, 0.00145)
+                                            ..scale(1.0 + leaf1Arc * 0.055, 1.0 + leaf1Arc * 0.055, 1.0)
+                                            ..rotateZ(-leaf1Arc * 0.06 + math.sin(leaf1T * 2 * math.pi) * 0.02)
+                                            ..rotateY(leaf1Angle),
+                                          child: leaf1Angle.abs() <= math.pi / 2
+                                              ? _FolioPageCard(
+                                                  isLeft: false,
                                                   isDark: isDark,
                                                   scale: compactScale,
-                                                  headerLeft: '04. Wave Optics',
-                                                  headerRight: '104',
-                                                  footerLeft: 'λ = v / f',
-                                                  footerRight: 'Ch. 04',
-                                                  diagramType: _PageDiagramType.waveOptics,
+                                                  headerLeft: '103',
+                                                  headerRight: '03. Chemistry',
+                                                  footerLeft: 'Kp = Kc(RT)^Δn',
+                                                  footerRight: 'A/L',
+                                                  diagramType: _PageDiagramType.chemistry,
+                                                  curlHighlight: leaf1Arc,
+                                                )
+                                              : Transform(
+                                                  alignment: Alignment.center,
+                                                  transform: Matrix4.rotationY(math.pi),
+                                                  child: _FolioPageCard(
+                                                    isLeft: true,
+                                                    isDark: isDark,
+                                                    scale: compactScale,
+                                                    headerLeft: '04. Wave Optics',
+                                                    headerRight: '104',
+                                                    footerLeft: 'λ = v / f',
+                                                    footerRight: 'Ch. 04',
+                                                    diagramType: _PageDiagramType.waveOptics,
+                                                    curlHighlight: leaf1Arc,
+                                                  ),
                                                 ),
-                                              ),
+                                        ),
                                       ),
                                     ),
 
-                                  // LEAF 2: Dual-sided flipping (Thermo -> Dynamics)
+                                  // LEAF 2: Airborne dual-sided flipping (Thermo -> Dynamics)
                                   if (t >= 0.44)
                                     Positioned(
                                       right: 0,
                                       top: 0,
                                       bottom: 0,
                                       width: halfPageW,
-                                      child: Transform(
-                                        alignment: Alignment.centerLeft,
-                                        transform: Matrix4.identity()
-                                          ..setEntry(3, 2, 0.0014)
-                                          ..rotateY(leaf2Angle),
-                                        child: leaf2Angle.abs() <= math.pi / 2
-                                            ? _FolioPageCard(
-                                                isLeft: false,
-                                                isDark: isDark,
-                                                scale: compactScale,
-                                                headerLeft: '105',
-                                                headerRight: '05. Thermo',
-                                                footerLeft: 'ΔU = Q − W',
-                                                footerRight: 'Ch. 05',
-                                                diagramType: _PageDiagramType.thermo,
-                                              )
-                                            : Transform(
-                                                alignment: Alignment.center,
-                                                transform: Matrix4.rotationY(math.pi),
-                                                child: _FolioPageCard(
-                                                  isLeft: true,
+                                      child: Transform.translate(
+                                        offset: Offset(0, -leaf2Arc * 22.0),
+                                        child: Transform(
+                                          alignment: Alignment.centerLeft,
+                                          transform: Matrix4.identity()
+                                            ..setEntry(3, 2, 0.00145)
+                                            ..scale(1.0 + leaf2Arc * 0.055, 1.0 + leaf2Arc * 0.055, 1.0)
+                                            ..rotateZ(-leaf2Arc * 0.06 + math.sin(leaf2T * 2 * math.pi) * 0.02)
+                                            ..rotateY(leaf2Angle),
+                                          child: leaf2Angle.abs() <= math.pi / 2
+                                              ? _FolioPageCard(
+                                                  isLeft: false,
                                                   isDark: isDark,
                                                   scale: compactScale,
-                                                  headerLeft: '06. Dynamics',
-                                                  headerRight: '106',
-                                                  footerLeft: 'τ = I · α',
-                                                  footerRight: 'Ch. 06',
-                                                  diagramType: _PageDiagramType.dynamics,
+                                                  headerLeft: '105',
+                                                  headerRight: '05. Thermo',
+                                                  footerLeft: 'ΔU = Q − W',
+                                                  footerRight: 'Ch. 05',
+                                                  diagramType: _PageDiagramType.thermo,
+                                                  curlHighlight: leaf2Arc,
+                                                )
+                                              : Transform(
+                                                  alignment: Alignment.center,
+                                                  transform: Matrix4.rotationY(math.pi),
+                                                  child: _FolioPageCard(
+                                                    isLeft: true,
+                                                    isDark: isDark,
+                                                    scale: compactScale,
+                                                    headerLeft: '06. Dynamics',
+                                                    headerRight: '106',
+                                                    footerLeft: 'τ = I · α',
+                                                    footerRight: 'Ch. 06',
+                                                    diagramType: _PageDiagramType.dynamics,
+                                                    curlHighlight: leaf2Arc,
+                                                  ),
                                                 ),
-                                              ),
+                                        ),
                                       ),
                                     ),
 
-                                  // LEAF 3: Finishing Top-Right Page (07. Do at it Notes)
+                                  // LEAF 3: Wind-borne Finishing Top-Right Page (07. Do at it Notes)
                                   if (t >= 0.62)
                                     Positioned(
                                       right: 0,
@@ -423,16 +487,20 @@ class _BookAssemblyAnimationState extends State<BookAssemblyAnimation>
                                       child: Opacity(
                                         opacity: leaf3T.clamp(0.0, 1.0),
                                         child: Transform.translate(
-                                          offset: Offset(0, (1 - leaf3T) * -12),
-                                          child: _FolioPageCard(
-                                            isLeft: false,
-                                            isDark: isDark,
-                                            scale: compactScale,
-                                            headerLeft: '107',
-                                            headerRight: '07. Do at it Notes',
-                                            footerLeft: 'O/L · A/L Bound',
-                                            footerRight: 'Ch. 07',
-                                            diagramType: _PageDiagramType.eduxNotes,
+                                          offset: Offset((1 - leaf3T) * 24, (1 - leaf3T) * -22),
+                                          child: Transform.rotate(
+                                            angle: (1 - leaf3T) * 0.07,
+                                            child: _FolioPageCard(
+                                              isLeft: false,
+                                              isDark: isDark,
+                                              scale: compactScale,
+                                              headerLeft: '107',
+                                              headerRight: '07. Do at it Notes',
+                                              footerLeft: 'O/L · A/L Bound',
+                                              footerRight: 'Ch. 07',
+                                              diagramType: _PageDiagramType.eduxNotes,
+                                              curlHighlight: (1 - leaf3T) * 0.6,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -598,6 +666,7 @@ class _FolioPageCard extends StatelessWidget {
   final String footerLeft;
   final String footerRight;
   final _PageDiagramType diagramType;
+  final double curlHighlight;
 
   const _FolioPageCard({
     required this.isLeft,
@@ -608,6 +677,7 @@ class _FolioPageCard extends StatelessWidget {
     required this.footerLeft,
     required this.footerRight,
     required this.diagramType,
+    this.curlHighlight = 0.0,
   });
 
   @override
@@ -616,26 +686,39 @@ class _FolioPageCard extends StatelessWidget {
         ? const BorderRadius.horizontal(left: Radius.circular(12))
         : const BorderRadius.horizontal(right: Radius.circular(12));
     final accentText = isDark ? EduxColors.sky300 : EduxColors.sky700;
-    final lineBg = isDark ? EduxColors.sky400.withOpacity(0.18) : EduxColors.slate200;
+    final lineBg = isDark ? EduxColors.sky400.withOpacity(0.18) : EduxColors.sky200;
     final pad = (13.0 * scale).clamp(9.0, 14.0);
     final diagH = (50.0 * scale).clamp(32.0, 54.0);
 
     return Container(
-      padding: EdgeInsets.all(pad),
       decoration: BoxDecoration(
         borderRadius: radius,
         border: Border.all(
-          color: isDark ? EduxColors.sky400.withOpacity(0.35) : EduxColors.sky200,
+          color: isDark ? EduxColors.sky400.withOpacity(0.35) : EduxColors.sky300.withOpacity(0.82),
         ),
         gradient: LinearGradient(
           begin: isLeft ? Alignment.centerLeft : Alignment.centerRight,
           end: isLeft ? Alignment.centerRight : Alignment.centerLeft,
           colors: isDark
               ? const [Color(0xFF0E1D36), Color(0xFF142748), Color(0xFF1B345E)]
-              : [EduxColors.sky50, Colors.white, Colors.white],
+              : [EduxColors.sky100.withOpacity(0.75), const Color(0xFFF3F9FF), Colors.white],
         ),
+        boxShadow: curlHighlight > 0.05
+            ? [
+                BoxShadow(
+                  color: (isDark ? const Color(0xFF020617) : const Color(0xFF0E74B8))
+                      .withOpacity((isDark ? 0.38 : 0.14) * curlHighlight),
+                  blurRadius: 14 * curlHighlight,
+                  offset: Offset(isLeft ? -4 : 4, 6 * curlHighlight),
+                ),
+              ]
+            : null,
       ),
-      child: Column(
+      child: Stack(
+        children: [
+          Padding(
+            padding: EdgeInsets.all(pad),
+            child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -788,6 +871,30 @@ class _FolioPageCard extends StatelessWidget {
               ),
             ],
           ),
+        ],
+      ),
+          ),
+          if (curlHighlight > 0.02)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    gradient: LinearGradient(
+                      begin: isLeft ? Alignment.centerRight : Alignment.centerLeft,
+                      end: isLeft ? Alignment.centerLeft : Alignment.centerRight,
+                      colors: [
+                        (isDark ? const Color(0xFF020617) : const Color(0xFF0E74B8))
+                            .withOpacity(0.14 * curlHighlight),
+                        Colors.white.withOpacity((isDark ? 0.08 : 0.24) * curlHighlight),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.45, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

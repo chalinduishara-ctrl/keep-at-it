@@ -1,6 +1,6 @@
 # Security Summary
 
-**Reviewed Files**: 22
+**Reviewed Files**: 31
 **Issues Resolved**: 5
 
 ### Issues Resolved
@@ -15,6 +15,9 @@
 ### Safeguards Verified
 | Area | File | How It's Protected |
 |---|---|---|
+| Zero Hardcoded Credentials | `backend/config.ts`, `.env.example`, `backend/lib/apkReleaseStore.ts`, `backend/lib/resourceFileStore.ts` | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BASE_URL`) and `DATA_ENCRYPTION_KEY` are strictly read and regex-validated from server-side `process.env` with zero hardcoded keys or fallback secrets. |
+| Selective Database Encryption | `backend/routes/api.ts`, `src/lib/cryptoVault.ts`, `src/lib/eduxFirestore.ts` | Private user records (`users/{uid}` bio/timetable/bookmarks/gallery, `tasks/{taskId}` text, and 1:1 `chats` messages) are encrypted client-side via Web Crypto AES-256-GCM using server-derived per-user/per-chat HMAC-SHA256 keys held in memory only (`no-store`), sparing server CPU while leaving public past papers, notes, and APK installers unencrypted. |
+| R2 Study Material & APK Uploads | `backend/lib/apkReleaseStore.ts`, `backend/lib/resourceFileStore.ts`, `backend/routes/api.ts` | Both APK releases (admin-only, ZIP magic bytes) and study files (authenticated users, 25 MB max, strict allowlist + magic bytes check, traversal confinement) upload cleanly to Cloudflare R2; study file deletions enforce owner-UID or admin verification. |
 | Private PII Isolation | `firestore.rules` | Personal emails, ages, tasks, timetables, bookmarks, and settings live under `/users/{uid}` and `/tasks/{taskId}`, readable only by the verified owner or admin. Public profiles under `/publicProfiles/{uid}` contain zero PII and hide when `publicProfile` is `false`. |
 | XSS & Code Execution | `src/components/*`, `src/utils/calculator.ts` | Zero `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or `new Function` sinks exist anywhere in the codebase. React escapes all user text automatically, and the scientific calculator uses a strict recursive-descent token parser. |
 | Backend Auth & Origin Lock | `backend/middleware/auth.ts`, `backend/middleware/security.ts`, `backend/middleware/rateLimit.ts` | Protected `/api/v1/*` endpoints verify Firebase ID tokens with `email_verified === true`, enforce bounded per-UID/IP sliding-window rate limits, set `no-store` / `no-referrer` privacy headers, and block unauthorized cross-origin requests without wildcard CORS. |

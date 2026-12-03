@@ -88,8 +88,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   className={`p-4 rounded-2xl border text-left flex items-center gap-3.5 transition-colors cursor-pointer ${
                     active
-                      ? 'bg-sky-50/90 dark:bg-sky-500/15 border-sky-500 dark:border-sky-400 shadow-sm'
-                      : 'bg-white/75 dark:bg-slate-900/65 border-sky-200/80 dark:border-sky-500/20 hover:bg-white dark:hover:bg-slate-800/80'
+                      ? 'bg-sky-100/85 dark:bg-sky-500/15 border-sky-500 dark:border-sky-400 shadow-sm'
+                      : 'bg-sky-50/70 dark:bg-slate-900/65 border-sky-200/80 dark:border-sky-500/20 hover:bg-sky-100/70 dark:hover:bg-slate-800/80'
                   }`}
                 >
                   <div
@@ -128,8 +128,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className={`p-3.5 rounded-2xl border text-left flex items-center gap-3 transition-colors cursor-pointer ${
                   settings.accentColor === opt.id
-                    ? 'bg-sky-50/90 dark:bg-sky-500/15 border-sky-500 dark:border-sky-400 shadow-sm'
-                    : 'bg-white/75 dark:bg-slate-900/65 border-sky-200/80 dark:border-sky-500/20 hover:bg-white dark:hover:bg-slate-800/80'
+                    ? 'bg-sky-100/85 dark:bg-sky-500/15 border-sky-500 dark:border-sky-400 shadow-sm'
+                    : 'bg-sky-50/70 dark:bg-slate-900/65 border-sky-200/80 dark:border-sky-500/20 hover:bg-sky-100/70 dark:hover:bg-slate-800/80'
                 }`}
               >
                 <span className={`w-4 h-4 rounded-full shrink-0 ${opt.dot}`} />
@@ -146,7 +146,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Interface &amp; Behaviour
           </h2>
 
-          <div className="divide-y divide-slate-200/60 dark:divide-slate-700/60 bg-white/60 dark:bg-slate-900/55 border border-slate-200/80 dark:border-sky-500/20 rounded-2xl">
+          <div className="divide-y divide-sky-200/60 dark:divide-slate-700/60 bg-sky-50/70 dark:bg-slate-900/55 border border-sky-200/80 dark:border-sky-500/20 rounded-2xl">
             <SettingToggleRow
               icon={<Eye className="w-4 h-4 text-slate-600 dark:text-slate-300" />}
               title="Compact Layout Density"

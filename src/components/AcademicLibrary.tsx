@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   Plus,
@@ -15,6 +16,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { downloadResourceFile, uploadResourceFile } from '../lib/apiClient';
+import {
+  attachResourceMarker,
+  extractResourceAttachmentKey,
+  stripResourceAttachmentMarker,
+} from '../lib/cryptoVault';
 import { BLUEPRINT_LIMITS, sanitizeBoundedText, sanitizeGrade, sanitizeSafeHttpUrl, sanitizeTerm } from '../lib/validation';
 import { AL_SUBJECTS, OL_SUBJECTS, type SubjectDefinition } from '../data/seedData';
 import {
@@ -42,7 +49,7 @@ interface AcademicLibraryProps {
   bookmarks?: StudyBookmark[];
   currentUserId: string;
   currentUserName: string;
-  onAddResource: (resource: StudyResource) => void;
+  onAddResource: (resource: StudyResource) => void | Promise<void>;
   onDeleteResource: (id: string) => void;
   onAddBookmark?: (bookmark: StudyBookmark) => void;
   onDeleteBookmark?: (id: string) => void;
@@ -88,7 +95,12 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   const [uploadGrade, setUploadGrade] = useState<number>(() => inferGradeForLevel(studentAge, initialLevel));
   const [uploadTerm, setUploadTerm] = useState<TermNumber>(1);
   const [uploadFileName, setUploadFileName] = useState('');
+  const [uploadFileObj, setUploadFileObj] = useState<File | null>(null);
+  const [isUploadingResource, setIsUploadingResource] = useState(false);
+  const [uploadProgressPct, setUploadProgressPct] = useState(0);
   const [uploadError, setUploadError] = useState('');
+  const [downloadingResourceId, setDownloadingResourceId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState('');
 
   // Saved Study Links form states
   const [linkTitle, setLinkTitle] = useState('');
@@ -209,6 +221,9 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
 
   const openUploadModal = (presetSlot?: TermSlotSelection) => {
     setUploadError('');
+    setUploadFileObj(null);
+    setUploadFileName('');
+    setUploadProgressPct(0);
     const targetSlot = presetSlot ?? selectedTermSlot;
     if (category === 'papers' && (targetSlot || paperMode === 'term')) {
       setUploadFileType('Term Test');
@@ -225,6 +240,24 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadError('');
+
+    if (!/\.(pdf|png|jpg|jpeg|webp|txt|md|csv|doc|docx)$/i.test(file.name)) {
+      setUploadError('Allowed formats: PDF, PNG, JPG, WEBP, TXT, MD, CSV, DOC, DOCX.');
+      setUploadFileObj(null);
+      setUploadFileName('');
+      e.target.value = '';
+      return;
+    }
+    if (file.size < 1 || file.size > 25 * 1024 * 1024) {
+      setUploadError('Study file must be between 1 byte and 25 MB.');
+      setUploadFileObj(null);
+      setUploadFileName('');
+      e.target.value = '';
+      return;
+    }
+
+    setUploadFileObj(file);
     setUploadFileName(file.name);
     if (!uploadTitle.trim()) {
       setUploadTitle(file.name.replace(/\.[^/.]+$/, ''));
@@ -237,66 +270,92 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         }
       };
       reader.readAsText(file);
-    } else {
+    } else if (!uploadContent.trim()) {
       setUploadContent(
         `Attached file: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB).\n\nAdd key notes or formulas here for quick reading.`
       );
     }
   };
 
-  const handleCreateResource = (e: React.FormEvent) => {
+  const handleCreateResource = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUploadingResource) return;
+
     if (!uploadTitle.trim()) {
       setUploadError('Please enter a resource title.');
       return;
     }
-    if (!uploadSummary.trim() && !uploadContent.trim()) {
-      setUploadError('Please enter a summary or study content.');
+    if (!uploadSummary.trim() && !uploadContent.trim() && !uploadFileObj) {
+      setUploadError('Please enter a summary, study content, or attach a file.');
       return;
     }
 
     const targetSubject = selectedSubject ?? displayedSubjects[0] ?? subjects[0];
     const cleanTitle = sanitizeBoundedText(uploadTitle, BLUEPRINT_LIMITS.maxResourceTitleLength);
-    const cleanContent = sanitizeBoundedText(
-      uploadContent.trim() || uploadSummary.trim(),
-      BLUEPRINT_LIMITS.maxResourceContentLength
-    );
-    const cleanSummary = sanitizeBoundedText(
-      uploadSummary.trim() || cleanContent.slice(0, 140),
-      BLUEPRINT_LIMITS.maxResourceSummaryLength
+    let rawBody = sanitizeBoundedText(
+      uploadContent.trim() || uploadSummary.trim() || `Attached study material: ${uploadFileName}`,
+      BLUEPRINT_LIMITS.maxResourceContentLength - 320
     );
 
-    const isTermTest = category === 'papers' && uploadFileType === 'Term Test';
-    const cleanGrade = isTermTest ? sanitizeGrade(uploadGrade) : undefined;
-    const cleanTerm = isTermTest ? sanitizeTerm(uploadTerm) : undefined;
-
-    const newResource: StudyResource = {
-      id: `res_${Date.now()}`,
-      level,
-      subjectId: targetSubject.id,
-      subjectName: targetSubject.name,
-      category,
-      title: cleanTitle,
-      summary: cleanSummary,
-      content: cleanContent,
-      uploadedBy: currentUserName,
-      ownerId: currentUserId,
-      createdAt: new Date().toISOString(),
-      fileType: uploadFileType,
-      fileName: uploadFileName
-        ? sanitizeBoundedText(uploadFileName, BLUEPRINT_LIMITS.maxFileNameLength)
-        : undefined,
-      ...(cleanGrade !== undefined ? { grade: cleanGrade } : {}),
-      ...(cleanTerm !== undefined ? { term: cleanTerm } : {}),
-    };
-
-    onAddResource(newResource);
-    setUploadTitle('');
-    setUploadSummary('');
-    setUploadContent('');
-    setUploadFileName('');
+    setIsUploadingResource(true);
     setUploadError('');
-    setShowUploadModal(false);
+    setUploadProgressPct(0);
+
+    try {
+      let storedFileName = uploadFileName
+        ? sanitizeBoundedText(uploadFileName, BLUEPRINT_LIMITS.maxFileNameLength)
+        : undefined;
+
+      if (uploadFileObj) {
+        const uploaded = await uploadResourceFile(uploadFileObj, setUploadProgressPct);
+        storedFileName = sanitizeBoundedText(uploaded.fileName, BLUEPRINT_LIMITS.maxFileNameLength);
+        rawBody = attachResourceMarker(rawBody, uploaded.fileKey);
+      }
+
+      const cleanContent = sanitizeBoundedText(rawBody, BLUEPRINT_LIMITS.maxResourceContentLength);
+      const cleanSummary = sanitizeBoundedText(
+        uploadSummary.trim() || stripResourceAttachmentMarker(cleanContent).slice(0, 140),
+        BLUEPRINT_LIMITS.maxResourceSummaryLength
+      );
+
+      const isTermTest = category === 'papers' && uploadFileType === 'Term Test';
+      const cleanGrade = isTermTest ? sanitizeGrade(uploadGrade) : undefined;
+      const cleanTerm = isTermTest ? sanitizeTerm(uploadTerm) : undefined;
+
+      const newResource: StudyResource = {
+        id: `res_${Date.now()}`,
+        level,
+        subjectId: targetSubject.id,
+        subjectName: targetSubject.name,
+        category,
+        title: cleanTitle,
+        summary: cleanSummary,
+        content: cleanContent,
+        uploadedBy: currentUserName,
+        ownerId: currentUserId,
+        createdAt: new Date().toISOString(),
+        fileType: uploadFileType,
+        fileName: storedFileName,
+        ...(cleanGrade !== undefined ? { grade: cleanGrade } : {}),
+        ...(cleanTerm !== undefined ? { term: cleanTerm } : {}),
+      };
+
+      await Promise.resolve(onAddResource(newResource));
+      setUploadTitle('');
+      setUploadSummary('');
+      setUploadContent('');
+      setUploadFileName('');
+      setUploadFileObj(null);
+      setUploadProgressPct(0);
+      setUploadError('');
+      setShowUploadModal(false);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Unable to upload study material. Please try again.'
+      );
+    } finally {
+      setIsUploadingResource(false);
+    }
   };
 
   const handleAddBookmarkSubmit = (e: React.FormEvent) => {
@@ -325,11 +384,28 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
 
   const handleCopyContent = async (res: StudyResource) => {
     try {
-      await navigator.clipboard.writeText(`${res.title}\n\n${res.content}`);
+      const cleanBody = stripResourceAttachmentMarker(res.content);
+      await navigator.clipboard.writeText(`${res.title}\n\n${cleanBody}`);
       setCopiedId(res.id);
       setTimeout(() => setCopiedId(null), 1800);
     } catch {
       // Clipboard fallback ignored
+    }
+  };
+
+  const handleDownloadAttachment = async (res: StudyResource) => {
+    const fileKey = extractResourceAttachmentKey(res.content);
+    if (!fileKey) return;
+    setDownloadError('');
+    setDownloadingResourceId(res.id);
+    try {
+      await downloadResourceFile(fileKey, res.fileName || `${res.title}.pdf`);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : 'Unable to download attachment right now.'
+      );
+    } finally {
+      setDownloadingResourceId(null);
     }
   };
 
@@ -595,7 +671,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
             {filteredBookmarks.map((bm) => (
               <div
                 key={bm.id}
-                className="p-3.5 sm:p-4 rounded-2xl bg-white/75 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-3"
+                className="p-3.5 sm:p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-slate-700/70 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{bm.title}</p>
@@ -843,7 +919,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                                   key={`${grade}-${term}`}
                                   type="button"
                                   onClick={() => setSelectedTermSlot({ grade, term })}
-                                  className="min-h-[60px] p-3.5 rounded-2xl border bg-white/85 dark:bg-slate-900/60 border-sky-200/80 dark:border-white/10 text-slate-800 dark:text-slate-100 hover:border-sky-300 dark:hover:border-sky-400/50 hover:bg-sky-50/70 dark:hover:bg-slate-800/75 text-left transition-all active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2"
+                                  className="min-h-[60px] p-3.5 rounded-2xl border bg-sky-50/75 dark:bg-slate-900/60 border-sky-200/80 dark:border-white/10 text-slate-800 dark:text-slate-100 hover:border-sky-300 dark:hover:border-sky-400/50 hover:bg-sky-100/75 dark:hover:bg-slate-800/75 text-left transition-all active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2"
                                 >
                                   <div className="min-w-0">
                                     <p className="text-xs sm:text-sm font-bold truncate">
@@ -1032,7 +1108,10 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="reader-modal-title"
-          onClick={() => setViewingResource(null)}
+          onClick={() => {
+            setDownloadError('');
+            setViewingResource(null);
+          }}
           className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <div
@@ -1049,6 +1128,17 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                {extractResourceAttachmentKey(viewingResource.content) && (
+                  <button
+                    type="button"
+                    disabled={downloadingResourceId === viewingResource.id}
+                    onClick={() => void handleDownloadAttachment(viewingResource)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {downloadingResourceId === viewingResource.id ? 'Opening...' : 'Download File'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handleCopyContent(viewingResource)}
@@ -1059,7 +1149,10 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewingResource(null)}
+                  onClick={() => {
+                    setDownloadError('');
+                    setViewingResource(null);
+                  }}
                   aria-label="Close resource reader"
                   className="min-w-[40px] min-h-[40px] p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                 >
@@ -1068,9 +1161,14 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
               </div>
             </div>
             <div className="p-5 sm:p-6 overflow-y-auto custom-scrollbar space-y-4">
+              {downloadError && (
+                <p className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3 py-2">
+                  {downloadError}
+                </p>
+              )}
               <p className="text-sm text-slate-600 dark:text-slate-300">{viewingResource.summary}</p>
               <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 dark:text-slate-100 leading-relaxed bg-slate-50/90 dark:bg-slate-950/75 border border-slate-200/80 dark:border-sky-500/20 rounded-2xl p-4 sm:p-5">
-                {viewingResource.content}
+                {stripResourceAttachmentMarker(viewingResource.content)}
               </pre>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Contributed by {viewingResource.uploadedBy}
@@ -1173,11 +1271,32 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </label>
                 <label className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-900/80 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 cursor-pointer truncate">
                   <Upload className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{uploadFileName || 'Choose file'}</span>
-                  <input type="file" onChange={handleFilePick} className="hidden" />
+                  <span className="truncate">{uploadFileName || 'Choose PDF / File'}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.csv,.doc,.docx"
+                    onChange={handleFilePick}
+                    disabled={isUploadingResource}
+                    className="hidden"
+                  />
                 </label>
               </div>
             </div>
+
+            {isUploadingResource && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-medium text-sky-700 dark:text-sky-300">
+                  <span>Uploading study file to R2 storage...</span>
+                  <span className="font-mono tabular-nums">{uploadProgressPct}%</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-sky-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-sky-600 dark:bg-sky-400 transition-all duration-150"
+                    style={{ width: `${uploadProgressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
             {category === 'papers' && uploadFileType === 'Term Test' && (
               <div className="grid grid-cols-2 gap-3">
@@ -1250,16 +1369,20 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={isUploadingResource}
                 onClick={() => setShowUploadModal(false)}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                disabled={isUploadingResource}
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-60"
               >
-                Publish {category === 'papers' ? 'Paper' : 'Note'}
+                {isUploadingResource
+                  ? `Uploading ${uploadProgressPct}%...`
+                  : `Publish ${category === 'papers' ? 'Paper' : 'Note'}`}
               </button>
             </div>
           </form>

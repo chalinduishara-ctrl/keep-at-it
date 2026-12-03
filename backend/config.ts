@@ -89,6 +89,11 @@ export function parseR2StorageConfig(env: NodeJS.ProcessEnv = process.env): R2St
   };
 }
 
+export function parseDataEncryptionKey(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = (env.DATA_ENCRYPTION_KEY ?? '').trim();
+  return raw.length >= 16 ? raw : '';
+}
+
 const fbConfig = loadFirebaseProjectConfig();
 
 export const SERVER_CONFIG = {
@@ -100,6 +105,7 @@ export const SERVER_CONFIG = {
   firebaseProjectId: fbConfig.projectId,
   firestoreDatabaseId: fbConfig.firestoreDatabaseId || '(default)',
   r2: parseR2StorageConfig(process.env),
+  dataEncryptionKey: parseDataEncryptionKey(process.env),
   maxJsonBodyBytes: '64kb',
   rateLimit: {
     readWindowMs: 60_000,

@@ -425,12 +425,12 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
       <aside
         className={`${
           mobileThreadOpen ? 'hidden md:flex' : 'flex'
-        } md:col-span-4 relative border-b md:border-b-0 md:border-r border-slate-200/80 dark:border-slate-700/60 flex-col bg-white/45 dark:bg-slate-900/50 min-h-0 h-full`}
+        } md:col-span-4 relative border-b md:border-b-0 md:border-r border-sky-200/80 dark:border-slate-700/60 flex-col bg-sky-50/55 dark:bg-slate-900/50 min-h-0 h-full`}
       >
         {showPeopleDirectory ? (
           /* --- WhatsApp "New Chat / Registered Scholars" Directory --- */
           <>
-            <div className="p-3 space-y-2.5 border-b border-slate-200/70 dark:border-slate-700/60 bg-white/60 dark:bg-slate-900/70">
+            <div className="p-3 space-y-2.5 border-b border-sky-200/80 dark:border-slate-700/60 bg-sky-100/55 dark:bg-slate-900/70">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
@@ -550,7 +550,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
         ) : (
           /* --- WhatsApp Main Chat List (Search FIRST at top, compact Personal/Groups underneath) --- */
           <>
-            <div className="p-3 space-y-2 border-b border-slate-200/70 dark:border-slate-700/60 bg-white/55 dark:bg-slate-900/65">
+            <div className="p-3 space-y-2 border-b border-sky-200/80 dark:border-slate-700/60 bg-sky-100/55 dark:bg-slate-900/65">
               {/* Row 1: Search Bar at the very top + People / New Group quick buttons */}
               <div className="flex items-center gap-2">
                 <div className="relative flex-1 min-w-0">
@@ -786,11 +786,11 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
       <section
         className={`${
           mobileThreadOpen ? 'flex' : 'hidden md:flex'
-        } md:col-span-8 flex-col bg-white/30 dark:bg-slate-950/25 min-h-0 h-full`}
+        } md:col-span-8 flex-col bg-sky-50/35 dark:bg-slate-950/25 min-h-0 h-full`}
       >
         {tab === 'personal' && activeChat ? (
           <>
-            <div className="px-4 sm:px-5 py-3 border-b border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 sm:gap-3 bg-white/60 dark:bg-slate-900/65 shrink-0">
+            <div className="px-4 sm:px-5 py-3 border-b border-sky-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 sm:gap-3 bg-sky-100/55 dark:bg-slate-900/65 shrink-0">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                 <button
                   type="button"
@@ -872,7 +872,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                         className={`max-w-[80%] sm:max-w-[72%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-sm ${
                           mine
                             ? 'bg-sky-600 text-white rounded-br-sm'
-                            : 'bg-white dark:bg-slate-900/90 border border-sky-100 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 rounded-bl-sm'
+                            : 'bg-sky-50/90 dark:bg-slate-900/90 border border-sky-200/80 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 rounded-bl-sm'
                         }`}
                       >
                         <p className="break-words">{msg.text}</p>
@@ -895,7 +895,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
           </>
         ) : tab === 'groups' && activeGroup ? (
           <>
-            <div className="px-4 sm:px-5 py-3 border-b border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 sm:gap-3 bg-white/60 dark:bg-slate-900/65 shrink-0">
+            <div className="px-4 sm:px-5 py-3 border-b border-sky-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 sm:gap-3 bg-sky-100/55 dark:bg-slate-900/65 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -949,7 +949,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                       className={`max-w-[80%] sm:max-w-[72%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-sm ${
                         mine
                           ? 'bg-sky-600 text-white rounded-br-sm'
-                          : 'bg-white dark:bg-slate-900/90 border border-sky-100 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 rounded-bl-sm'
+                          : 'bg-sky-50/90 dark:bg-slate-900/90 border border-sky-200/80 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 rounded-bl-sm'
                       }`}
                     >
                       <p className="break-words">{msg.text}</p>
@@ -996,7 +996,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
         {(tab === 'personal' ? activeChat : activeGroup) && (
           <form
             onSubmit={handleSend}
-            className="p-3 sm:p-3.5 border-t border-slate-200/80 dark:border-slate-700/60 bg-white/65 dark:bg-slate-900/70 flex gap-2 shrink-0"
+            className="p-3 sm:p-3.5 border-t border-sky-200/80 dark:border-slate-700/60 bg-sky-100/55 dark:bg-slate-900/70 flex gap-2 shrink-0"
           >
             <input
               type="text"
@@ -1092,7 +1092,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-600 dark:text-slate-300">Members ({activeGroup.members.length})</p>
               {activeGroup.members.map((m) => (
-                <div key={m.uid} className="flex items-center justify-between p-2.5 rounded-xl bg-white/75 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
+                <div key={m.uid} className="flex items-center justify-between p-2.5 rounded-xl bg-sky-50/80 dark:bg-slate-900/60 border border-sky-200/80 dark:border-slate-700/60">
                   <button
                     type="button"
                     disabled={m.uid === profile.uid}
@@ -1137,7 +1137,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
           className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div onClick={(e) => e.stopPropagation()} className="glass-surface-strong w-full max-w-md rounded-3xl overflow-hidden shadow-2xl border border-sky-200/80 dark:border-white/10">
-            <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between bg-white/50 dark:bg-slate-900/60">
+            <div className="px-5 py-4 border-b border-sky-200/80 dark:border-slate-700/60 flex items-center justify-between bg-sky-100/55 dark:bg-slate-900/60">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Scholar Info
               </h3>
@@ -1197,7 +1197,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
               </div>
 
               {/* Bio */}
-              <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-slate-200/70 dark:border-slate-700/60">
+              <div className="p-3.5 rounded-2xl bg-sky-50/80 dark:bg-slate-900/65 border border-sky-200/80 dark:border-slate-700/60">
                 <p className="text-xs font-bold text-slate-400 dark:text-slate-500 mb-1">
                   About
                 </p>

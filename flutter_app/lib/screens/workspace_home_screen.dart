@@ -530,10 +530,10 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
                   decoration: BoxDecoration(
                     color: isDark
                         ? EduxColors.slate900.withOpacity(0.55)
-                        : Colors.white.withOpacity(0.84),
+                        : EduxColors.sky50.withOpacity(0.75),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: isDark ? Colors.white.withOpacity(0.08) : EduxColors.sky100,
+                      color: isDark ? Colors.white.withOpacity(0.08) : EduxColors.sky200.withOpacity(0.85),
                     ),
                   ),
                   child: Text(
@@ -568,10 +568,10 @@ class _WorkspaceHomeScreenState extends State<WorkspaceHomeScreen> {
                             decoration: BoxDecoration(
                               color: isDark
                                   ? EduxColors.slate900.withOpacity(0.68)
-                                  : Colors.white.withOpacity(0.90),
+                                  : EduxColors.sky50.withOpacity(0.78),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky100,
+                                color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200.withOpacity(0.85),
                               ),
                             ),
                             child: Row(

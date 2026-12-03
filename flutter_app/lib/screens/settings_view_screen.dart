@@ -223,8 +223,8 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
                             color: active
-                                ? (isDark ? opt.dotColor.withOpacity(0.18) : EduxColors.sky50)
-                                : (isDark ? EduxColors.slate950.withOpacity(0.58) : Colors.white.withOpacity(0.84)),
+                                ? (isDark ? opt.dotColor.withOpacity(0.18) : EduxColors.sky100.withOpacity(0.88))
+                                : (isDark ? EduxColors.slate950.withOpacity(0.58) : EduxColors.sky50.withOpacity(0.76)),
                             border: Border.all(
                               width: active ? 1.5 : 1,
                               color: active
@@ -295,9 +295,9 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
               Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(18),
-                  color: isDark ? EduxColors.slate950.withOpacity(0.55) : Colors.white.withOpacity(0.78),
+                  color: isDark ? EduxColors.slate950.withOpacity(0.55) : EduxColors.sky50.withOpacity(0.76),
                   border: Border.all(
-                    color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200,
+                    color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200.withOpacity(0.85),
                   ),
                 ),
                 child: Column(
@@ -402,8 +402,8 @@ class _ThemeModeCard extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           color: active
-              ? (isDarkSurface ? EduxColors.sky500.withOpacity(0.16) : EduxColors.sky50)
-              : (isDarkSurface ? EduxColors.slate950.withOpacity(0.58) : Colors.white.withOpacity(0.84)),
+              ? (isDarkSurface ? EduxColors.sky500.withOpacity(0.16) : EduxColors.sky100.withOpacity(0.88))
+              : (isDarkSurface ? EduxColors.slate950.withOpacity(0.58) : EduxColors.sky50.withOpacity(0.76)),
           border: Border.all(
             width: active ? 1.5 : 1,
             color: active

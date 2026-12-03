@@ -300,11 +300,11 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
                             borderRadius: BorderRadius.circular(16),
                             color: isDark
                                 ? EduxColors.slate900.withOpacity(0.55)
-                                : Colors.white.withOpacity(0.85),
+                                : EduxColors.sky50.withOpacity(0.78),
                             border: Border.all(
                               color: isDark
                                   ? Colors.white.withOpacity(0.08)
-                                  : EduxColors.sky100,
+                                  : EduxColors.sky200.withOpacity(0.85),
                             ),
                           ),
                           child: Text(
@@ -339,11 +339,11 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
                                   borderRadius: BorderRadius.circular(14),
                                   color: isDark
                                       ? EduxColors.slate900.withOpacity(0.60)
-                                      : Colors.white.withOpacity(0.90),
+                                      : EduxColors.sky50.withOpacity(0.78),
                                   border: Border.all(
                                     color: isDark
                                         ? Colors.white.withOpacity(0.10)
-                                        : EduxColors.sky100,
+                                        : EduxColors.sky200.withOpacity(0.85),
                                   ),
                                 ),
                                 child: Row(
@@ -442,13 +442,13 @@ class _QuickToolsDrawerState extends State<QuickToolsDrawer> {
                                                 ? (isDark ? EduxColors.sky400 : EduxColors.sky600)
                                                 : (isDark
                                                     ? EduxColors.slate900.withOpacity(0.65)
-                                                    : Colors.white.withOpacity(0.90)),
+                                                    : EduxColors.sky50.withOpacity(0.78)),
                                             border: Border.all(
                                               color: isActive
                                                   ? (isDark ? EduxColors.sky300 : EduxColors.sky500)
                                                   : (isDark
                                                       ? Colors.white.withOpacity(0.10)
-                                                      : EduxColors.sky100),
+                                                      : EduxColors.sky200.withOpacity(0.85)),
                                             ),
                                           ),
                                           child: Row(

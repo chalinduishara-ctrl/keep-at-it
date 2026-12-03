@@ -158,9 +158,9 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
                         const Color(0xFF064E3B).withOpacity(0.40),
                       ]
                     : [
-                        EduxColors.sky50,
-                        Colors.white.withOpacity(0.92),
-                        const Color(0xFFECFDF5).withOpacity(0.80),
+                        EduxColors.sky100.withOpacity(0.85),
+                        EduxColors.sky50.withOpacity(0.90),
+                        const Color(0xFFECFDF5).withOpacity(0.75),
                       ],
               ),
             ),
@@ -678,9 +678,9 @@ class _StudyProgressHubState extends State<StudyProgressHub> {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(14),
-                        color: isDark ? EduxColors.slate800.withOpacity(0.55) : EduxColors.sky50,
+                        color: isDark ? EduxColors.slate800.withOpacity(0.55) : EduxColors.sky100.withOpacity(0.70),
                         border: Border.all(
-                          color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky100,
+                          color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200.withOpacity(0.85),
                         ),
                       ),
                       child: Column(
@@ -893,10 +893,10 @@ class _KpiTile extends StatelessWidget {
       width: width,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? EduxColors.slate900.withOpacity(0.65) : Colors.white.withOpacity(0.90),
+        color: isDark ? EduxColors.slate900.withOpacity(0.65) : EduxColors.sky50.withOpacity(0.78),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky100,
+          color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200.withOpacity(0.85),
         ),
       ),
       child: Column(
@@ -965,10 +965,10 @@ class _AnalyticsCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? EduxColors.slate900.withOpacity(0.65) : Colors.white.withOpacity(0.90),
+        color: isDark ? EduxColors.slate900.withOpacity(0.65) : EduxColors.sky50.withOpacity(0.78),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky100,
+          color: isDark ? Colors.white.withOpacity(0.10) : EduxColors.sky200.withOpacity(0.85),
         ),
       ),
       child: Column(

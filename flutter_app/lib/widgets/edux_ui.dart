@@ -96,23 +96,23 @@ class _EduxSheetScaffold extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: isDark
                   ? const [Color(0xFF13203B), Color(0xFF091020)]
-                  : const [Colors.white, Color(0xFFF6FAFF)],
+                  : const [Color(0xFFE0F2FE), Color(0xFFECF6FF), Color(0xFFD8EBFE)],
             ),
             border: Border(
               top: BorderSide(
                 color: isDark
                     ? EduxColors.sky400.withOpacity(0.32)
-                    : EduxColors.sky200,
+                    : EduxColors.sky400.withOpacity(0.50),
               ),
               left: BorderSide(
                 color: isDark
                     ? EduxColors.sky400.withOpacity(0.18)
-                    : EduxColors.sky200.withOpacity(0.7),
+                    : EduxColors.sky300.withOpacity(0.65),
               ),
               right: BorderSide(
                 color: isDark
                     ? EduxColors.sky400.withOpacity(0.18)
-                    : EduxColors.sky200.withOpacity(0.7),
+                    : EduxColors.sky300.withOpacity(0.65),
               ),
             ),
             boxShadow: [

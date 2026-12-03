@@ -346,7 +346,7 @@ export const WorkspaceHome: React.FC<WorkspaceHomeProps> = ({
             pendingTasks.map((task) => (
               <label
                 key={task.id}
-                className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/45 hover:bg-sky-50/75 dark:hover:bg-slate-800/80 border border-sky-100 dark:border-white/10 transition-colors cursor-pointer"
+                className="flex items-start gap-3 p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/45 hover:bg-sky-100/75 dark:hover:bg-slate-800/80 border border-sky-200/80 dark:border-white/10 transition-colors cursor-pointer"
               >
                 <input
                   type="checkbox"
@@ -370,7 +370,7 @@ export const WorkspaceHome: React.FC<WorkspaceHomeProps> = ({
               </label>
             ))
           ) : (
-            <div className="md:col-span-2 py-8 text-center rounded-2xl bg-white/60 dark:bg-slate-900/40 border border-sky-100 dark:border-white/10">
+            <div className="md:col-span-2 py-8 text-center rounded-2xl bg-sky-50/70 dark:bg-slate-900/40 border border-sky-200/80 dark:border-white/10">
               <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto mb-2" />
               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                 Nothing pending right now

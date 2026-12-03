@@ -426,3 +426,150 @@ export function deleteAppReleaseApk(): Promise<{ deleted: boolean; available: bo
     { method: 'DELETE' }
   );
 }
+
+export interface VaultKeysResponse {
+  encryptionEnabled: boolean;
+  userKey: string | null;
+}
+
+export interface ChatVaultKeyResponse {
+  encryptionEnabled: boolean;
+  chatId: string;
+  chatKey: string | null;
+}
+
+export interface UploadedResourceFileResponse {
+  fileKey: string;
+  fileName: string;
+  sizeBytes: number;
+  contentType: string;
+  sha256: string;
+}
+
+export function fetchVaultKeys(): Promise<VaultKeysResponse> {
+  return fetchWithAuth<VaultKeysResponse>('/api/v1/security/vault-keys', { method: 'GET' });
+}
+
+export function fetchChatVaultKey(peerUid: string): Promise<ChatVaultKeyResponse> {
+  return fetchWithAuth<ChatVaultKeyResponse>('/api/v1/security/chat-key', {
+    method: 'POST',
+    body: JSON.stringify({ peerUid }),
+  });
+}
+
+export async function uploadResourceFile(
+  file: File,
+  onProgress?: (pct: number) => void
+): Promise<UploadedResourceFileResponse> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new BackendValidationError('Not signed in.', 401);
+  }
+  if (file.size < 1) {
+    throw new BackendValidationError('Selected file is empty.', 400);
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new BackendValidationError('Study file exceeds the 25 MB upload limit.', 413);
+  }
+
+  const token = await user.getIdToken();
+  const url = `${API_BASE_URL}/api/v1/resources/upload`;
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.timeout = 120_000;
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-Resource-Filename', encodeURIComponent(file.name));
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+
+    xhr.onload = () => {
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+      } catch {
+        // Ignore parse error
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100);
+        resolve(parsed as unknown as UploadedResourceFileResponse);
+      } else {
+        reject(
+          new BackendValidationError(
+            (typeof parsed.error === 'string' && parsed.error) || `Upload failed (${xhr.status})`,
+            xhr.status || 500
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new BackendValidationError('Network error while uploading study file.', 0));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new BackendValidationError('Study file upload timed out.', 408));
+    };
+
+    xhr.send(file);
+  });
+}
+
+export async function downloadResourceFile(fileKey: string, fallbackName: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new BackendValidationError('Not signed in.', 401);
+  }
+
+  const token = await user.getIdToken();
+  const res = await fetch(`${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new BackendValidationError(body.error || 'Unable to download study file.', res.status);
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    const data = (await res.json()) as { redirectUrl?: string; fileName?: string };
+    if (data.redirectUrl) {
+      const link = document.createElement('a');
+      link.href = data.redirectUrl;
+      link.download = data.fileName || fallbackName;
+      link.rel = 'noopener noreferrer';
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+  }
+
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fallbackName || 'study-material';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+}
+
+export function deleteResourceFile(fileKey: string): Promise<{ deleted: boolean }> {
+  return fetchWithAuth<{ deleted: boolean }>(
+    `/api/v1/resources/file?key=${encodeURIComponent(fileKey)}`,
+    { method: 'DELETE' }
+  );
+}

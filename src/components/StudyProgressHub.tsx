@@ -126,7 +126,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
       </div>
 
       {/* Motivational Next Study Move Strip (turns data directly into action) */}
-      <div className="rounded-2xl bg-gradient-to-r from-sky-50/95 via-white/90 to-emerald-50/75 dark:from-sky-950/55 dark:via-slate-900/70 dark:to-emerald-950/40 border border-sky-200/80 dark:border-sky-400/25 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-2xl bg-gradient-to-r from-sky-100/80 via-sky-50/85 to-emerald-50/75 dark:from-sky-950/55 dark:via-slate-900/70 dark:to-emerald-950/40 border border-sky-200/90 dark:border-sky-400/25 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-bold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1.5">
             <TrendingUp className="w-3.5 h-3.5 shrink-0" />
@@ -151,7 +151,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
 
       {/* Key Footprint Metric Row (Clean Hairline Surfaces, Tabular Numerals) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="p-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10">
+        <div className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10">
           <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
             Total Focus
@@ -164,7 +164,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
           </p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10">
+        <div className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10">
           <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <Flame className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
             Study Streak
@@ -177,7 +177,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
           </p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10">
+        <div className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10">
           <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             Task Mastery
@@ -190,7 +190,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
           </p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10">
+        <div className="p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10">
           <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <BookOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             Notes &amp; Circle
@@ -207,7 +207,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
       {/* 4-Chart Visual Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* CHART 1: Task Completion Donut + Priority Breakdown */}
-        <article className="lg:col-span-5 p-4 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10 flex flex-col justify-between gap-4">
+        <article className="lg:col-span-5 p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -299,7 +299,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
         </article>
 
         {/* CHART 2: Weekly Study Rhythm (Planned Timetable Hours & Task Activity Mon-Sun) */}
-        <article className="lg:col-span-7 p-4 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10 flex flex-col justify-between gap-3">
+        <article className="lg:col-span-7 p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10 flex flex-col justify-between gap-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -391,7 +391,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
         </article>
 
         {/* CHART 3: Chosen Subjects Mastery & Library Readiness */}
-        <article className="lg:col-span-6 p-4 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10 space-y-3">
+        <article className="lg:col-span-6 p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -467,7 +467,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
         </article>
 
         {/* CHART 4: Focus Milestone & Scholar Rank Comparison */}
-        <article className="lg:col-span-6 p-4 rounded-2xl bg-white/85 dark:bg-slate-900/60 border border-sky-100 dark:border-white/10 space-y-4">
+        <article className="lg:col-span-6 p-4 rounded-2xl bg-sky-50/75 dark:bg-slate-900/60 border border-sky-200/80 dark:border-white/10 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -487,7 +487,7 @@ export const StudyProgressHub: React.FC<StudyProgressHubProps> = ({
           </div>
 
           {/* Focus Milestone Meter */}
-          <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-slate-800/50 border border-sky-100 dark:border-white/10 space-y-1.5">
+          <div className="p-3 rounded-xl bg-sky-100/70 dark:bg-slate-800/50 border border-sky-200/80 dark:border-white/10 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
                 <Award className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />

@@ -155,7 +155,7 @@ export const QuickToolsDrawer: React.FC<QuickToolsDrawerProps> = ({
                     key={res.id}
                     type="button"
                     onClick={() => handleSelectResult(res)}
-                    className="w-full min-h-[56px] text-left p-3.5 rounded-2xl bg-white/85 dark:bg-slate-800/60 hover:bg-sky-50 dark:hover:bg-sky-500/15 border border-sky-100 dark:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full min-h-[56px] text-left p-3.5 rounded-2xl bg-sky-50/75 dark:bg-slate-800/60 hover:bg-sky-100/80 dark:hover:bg-sky-500/15 border border-sky-200/80 dark:border-white/10 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{res.title}</p>
@@ -193,7 +193,7 @@ export const QuickToolsDrawer: React.FC<QuickToolsDrawerProps> = ({
                         className={`min-h-[60px] p-3.5 rounded-2xl border text-left flex items-center gap-3.5 transition-colors cursor-pointer ${
                           active
                             ? 'bg-sky-600 dark:bg-sky-500 border-sky-600 dark:border-sky-400 text-white dark:text-slate-950 shadow-sm'
-                            : 'bg-white/85 dark:bg-slate-800/50 hover:bg-sky-50 dark:hover:bg-slate-800 border-sky-100 dark:border-white/10 text-slate-900 dark:text-white'
+                            : 'bg-sky-50/75 dark:bg-slate-800/50 hover:bg-sky-100/80 dark:hover:bg-slate-800 border-sky-200/80 dark:border-white/10 text-slate-900 dark:text-white'
                         }`}
                       >
                         <div
@@ -238,7 +238,7 @@ export const QuickToolsDrawer: React.FC<QuickToolsDrawerProps> = ({
         </div>
 
         {/* Mobile Quick Account Actions Footer */}
-        <div className="px-5 py-3.5 border-t border-sky-200/70 dark:border-white/10 bg-white/60 dark:bg-slate-900/70 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-t border-sky-200/80 dark:border-white/10 bg-sky-100/60 dark:bg-slate-900/70 flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onToggleTheme}

@@ -27,8 +27,8 @@ class AccentPalette {
 
 class EduxColors {
   static const Color lightBgTop = Color(0xFFFFFFFF);
-  static const Color lightBgMid = Color(0xFFF1F7FF);
-  static const Color lightBgBottom = Color(0xFFE6F1FF);
+  static const Color lightBgMid = Color(0xFFFFFFFF);
+  static const Color lightBgBottom = Color(0xFFFFFFFF);
 
   static const Color darkBgTop = Color(0xFF040914);
   static const Color darkBgMid = Color(0xFF071225);
@@ -234,11 +234,11 @@ class EduxTheme {
 
     return base.copyWith(
       brightness: Brightness.light,
-      scaffoldBackgroundColor: const Color(0xFFF3F8FF),
+      scaffoldBackgroundColor: const Color(0xFFFFFFFF),
       colorScheme: ColorScheme.light(
         primary: p.primary,
         secondary: EduxColors.indigo600,
-        surface: Colors.white,
+        surface: const Color(0xFFE6F3FF),
         error: EduxColors.rose600,
         onPrimary: Colors.white,
         onSurface: EduxColors.slate900,
@@ -399,16 +399,17 @@ class GlassSurface extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withOpacity(0.95),
-              const Color(0xFFF6FAFF).withOpacity(0.90),
+              const Color(0xFFE0F2FE).withOpacity(0.86),
+              const Color(0xFFECF6FF).withOpacity(0.90),
+              const Color(0xFFD6EAFE).withOpacity(0.85),
             ],
           );
-          borderColor = const Color(0xFF93C5FD).withOpacity(0.58);
+          borderColor = const Color(0xFF38BDF8).withOpacity(0.44);
           shadows = [
             BoxShadow(
-              color: const Color(0xFF1D4ED8).withOpacity(0.08),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
+              color: const Color(0xFF0E74B8).withOpacity(0.15),
+              blurRadius: 26,
+              offset: const Offset(0, 12),
             ),
           ];
         }
@@ -437,17 +438,17 @@ class GlassSurface extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              const Color(0xFFEFF6FF).withOpacity(0.96),
-              Colors.white.withOpacity(0.94),
-              const Color(0xFFE0F2FE).withOpacity(0.90),
+              const Color(0xFFBAE6FD).withOpacity(0.86),
+              const Color(0xFFE0F2FE).withOpacity(0.92),
+              const Color(0xFFCDE8FE).withOpacity(0.88),
             ],
           );
-          borderColor = const Color(0xFF7DD3FC).withOpacity(0.72);
+          borderColor = const Color(0xFF38BDF8).withOpacity(0.56);
           shadows = [
             BoxShadow(
-              color: const Color(0xFF0E74B8).withOpacity(0.11),
-              blurRadius: 28,
-              offset: const Offset(0, 12),
+              color: const Color(0xFF0284C7).withOpacity(0.17),
+              blurRadius: 30,
+              offset: const Offset(0, 14),
             ),
           ];
         }
@@ -475,15 +476,16 @@ class GlassSurface extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withOpacity(0.97),
-              const Color(0xFFF8FBFF).withOpacity(0.95),
+              const Color(0xFFE0F2FE).withOpacity(0.94),
+              const Color(0xFFECF6FF).withOpacity(0.97),
+              const Color(0xFFD8EBFE).withOpacity(0.93),
             ],
           );
-          borderColor = const Color(0xFF7DD3FC).withOpacity(0.68);
+          borderColor = const Color(0xFF38BDF8).withOpacity(0.54);
           shadows = [
             BoxShadow(
-              color: const Color(0xFF0E74B8).withOpacity(0.14),
-              blurRadius: 32,
+              color: const Color(0xFF0284C7).withOpacity(0.19),
+              blurRadius: 34,
               offset: const Offset(0, 16),
             ),
           ];
@@ -495,8 +497,8 @@ class GlassSurface extends StatelessWidget {
           borderColor = const Color(0xFF94A3B8).withOpacity(0.18);
           shadows = const [];
         } else {
-          color = const Color(0xFFEFF6FF).withOpacity(0.84);
-          borderColor = const Color(0xFFBFDBFE).withOpacity(0.85);
+          color = const Color(0xFFDBEAFE).withOpacity(0.66);
+          borderColor = const Color(0xFF7DD3FC).withOpacity(0.62);
           shadows = const [];
         }
         break;

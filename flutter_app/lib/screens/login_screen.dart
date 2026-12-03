@@ -116,8 +116,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                   Colors.transparent,
                                 ]
                               : [
-                                  EduxColors.sky200.withOpacity(0.50),
-                                  EduxColors.sky100.withOpacity(0.20),
+                                  EduxColors.sky200.withOpacity(0.32),
+                                  EduxColors.sky100.withOpacity(0.14),
                                   Colors.transparent,
                                 ],
                         ),
@@ -129,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       painter: _LoginDotGridPainter(
                         color: isDark
                             ? EduxColors.sky400.withOpacity(0.22)
-                            : const Color(0xFF93C5FD).withOpacity(0.42),
+                            : EduxColors.sky200.withOpacity(0.32),
                       ),
                     ),
                   ),
@@ -567,7 +567,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Container(
                 color: isDark
                     ? const Color(0xFF040914).withOpacity(0.88)
-                    : EduxColors.lightBgMid.withOpacity(0.90),
+                    : Colors.white.withOpacity(0.86),
                 alignment: Alignment.center,
                 padding: const EdgeInsets.all(20),
                 child: ConstrainedBox(

@@ -32,12 +32,18 @@ import {
 } from './lib/firebase';
 import {
   BackendValidationError,
+  deleteResourceFile,
   fetchBackendAffirmations,
   fetchBackendCatalog,
   validateFocusSessionOnBackend,
   verifyBackendSession,
   warmBackendConnection,
 } from './lib/apiClient';
+import {
+  clearCryptoVault,
+  extractResourceAttachmentKey,
+  initCryptoVaultForUser,
+} from './lib/cryptoVault';
 import {
   addCommentInDb,
   addGalleryItemInDb,
@@ -252,6 +258,7 @@ export default function App() {
 
   // On-demand subcollection states (keeps Firestore read usage tiny under high traffic)
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [activeChatPeerId, setActiveChatPeerId] = useState<string | null>(null);
   const [activeChatMessages, setActiveChatMessages] = useState<ChatMessage[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [activeGroupMessages, setActiveGroupMessages] = useState<ChatMessage[]>([]);
@@ -385,6 +392,7 @@ export default function App() {
           buildAuthFallbackWorkspace(user, prev.settings.themeMode || loadSavedTheme())
         );
       } else {
+        clearCryptoVault();
         setWorkspaceReady(false);
         setWorkspaceSynced(false);
         setActionError(null);
@@ -398,6 +406,7 @@ export default function App() {
         setExpandedPostIds([]);
         setPostCommentsMap({});
         setActiveChatId(null);
+        setActiveChatPeerId(null);
         setActiveGroupId(null);
       }
     });
@@ -418,6 +427,8 @@ export default function App() {
         void verifyBackendSession().catch(() => {});
         void fetchBackendCatalog().catch(() => {});
         void fetchBackendAffirmations().catch(() => {});
+        await initCryptoVaultForUser().catch(() => false);
+        if (cancelled) return;
         await ensureUserWorkspace(authUser);
         if (cancelled) return;
 
@@ -526,14 +537,26 @@ export default function App() {
     userWorkspace.settings.showOnlineStatus,
   ]);
 
+  const resolvedActiveChatPeerId = useMemo(() => {
+    if (!authUser || !activeChatId) return '';
+    const thread = chats.find((c) => c.id === activeChatId);
+    if (thread?.peerId) return thread.peerId;
+    if (activeChatPeerId && activeChatPeerId !== authUser.uid) return activeChatPeerId;
+    const parts = activeChatId.split('_');
+    if (parts.length === 2) {
+      return parts.find((p) => p !== authUser.uid) ?? '';
+    }
+    return '';
+  }, [authUser, activeChatId, activeChatPeerId, chats]);
+
   // On-demand listener for active 1:1 chat messages
   useEffect(() => {
     if (!authUser || !activeChatId) {
       setActiveChatMessages([]);
       return;
     }
-    return subscribeChatMessages(activeChatId, setActiveChatMessages);
-  }, [authUser, activeChatId]);
+    return subscribeChatMessages(activeChatId, resolvedActiveChatPeerId, setActiveChatMessages);
+  }, [authUser, activeChatId, resolvedActiveChatPeerId]);
 
   // On-demand listener for active Study Group messages
   useEffect(() => {
@@ -617,6 +640,7 @@ export default function App() {
     if (authUser) {
       await setScholarPresenceInDb(authUser.uid, false);
     }
+    clearCryptoVault();
     await signOutFirebase();
     setActiveTab('edux');
   };
@@ -688,14 +712,21 @@ export default function App() {
   };
 
   // Academic Library handlers
-  const handleAddResource = (resource: StudyResource) => {
+  const handleAddResource = async (resource: StudyResource): Promise<void> => {
     if (!authUser) return;
-    void runDbAction(() => createResourceInDb(authUser.uid, resource));
+    await runDbAction(() => createResourceInDb(authUser.uid, resource));
   };
 
   const handleDeleteResource = (id: string) => {
     if (id.startsWith('res-')) return;
-    void runDbAction(() => deleteResourceInDb(id));
+    const target = liveResources.find((r) => r.id === id);
+    const fileKey = target ? extractResourceAttachmentKey(target.content) : null;
+    void runDbAction(async () => {
+      await deleteResourceInDb(id);
+      if (fileKey) {
+        void deleteResourceFile(fileKey).catch(() => undefined);
+      }
+    });
   };
 
   // Focus timer progress sync (validated by backend API bounds & rate limiter, resilient to cold starts)
@@ -786,11 +817,13 @@ export default function App() {
 
   // Messages & Study Groups handlers
   const handleStartDirectChat = async (peer: PeerScholar): Promise<string> => {
+    setActiveChatPeerId(peer.uid);
     return ensureDirectChatInDb(userWorkspace.profile, peer);
   };
 
   const handleOpenMessageFromCommunity = (peer: PeerScholar) => {
     void runDbAction(async () => {
+      setActiveChatPeerId(peer.uid);
       const chatId = await ensureDirectChatInDb(userWorkspace.profile, peer);
       setPendingChatId(chatId);
       setActiveChatId(chatId);
@@ -800,8 +833,14 @@ export default function App() {
 
   const handleSendDirectMessage = (chatId: string, text: string) => {
     if (!authUser) return;
+    const thread = chats.find((c) => c.id === chatId);
+    const peerId =
+      thread?.peerId ||
+      (activeChatPeerId && activeChatPeerId !== authUser.uid ? activeChatPeerId : '') ||
+      chatId.split('_').find((p) => p !== authUser.uid) ||
+      '';
     void runDbAction(() =>
-      sendDirectMessageInDb(chatId, authUser.uid, userWorkspace.profile.displayName, text)
+      sendDirectMessageInDb(chatId, peerId, authUser.uid, userWorkspace.profile.displayName, text)
     );
   };
 
@@ -918,17 +957,17 @@ export default function App() {
         style={{
           background: isDark
             ? 'linear-gradient(155deg, #040914 0%, #071225 52%, #0b1b35 100%)'
-            : 'linear-gradient(155deg, #ffffff 0%, #f1f7ff 52%, #e6f1ff 100%)',
+            : '#ffffff',
         }}
       >
         <div
           aria-hidden="true"
           className="fixed inset-0 pointer-events-none"
           style={{
-            opacity: isDark ? 0.22 : 0.42,
+            opacity: isDark ? 0.22 : 0.32,
             backgroundImage: isDark
               ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
-              : 'radial-gradient(#93c5fd 1px, transparent 1px)',
+              : 'radial-gradient(#bae6fd 1px, transparent 1px)',
             backgroundSize: '28px 28px',
           }}
         />
@@ -964,17 +1003,17 @@ export default function App() {
         style={{
           background: isDark
             ? 'linear-gradient(155deg, #040914 0%, #071225 52%, #0b1b35 100%)'
-            : 'linear-gradient(155deg, #ffffff 0%, #f1f7ff 52%, #e6f1ff 100%)',
+            : '#ffffff',
         }}
       >
         <div
           aria-hidden="true"
           className="fixed inset-0 pointer-events-none"
           style={{
-            opacity: isDark ? 0.22 : 0.42,
+            opacity: isDark ? 0.22 : 0.32,
             backgroundImage: isDark
               ? 'radial-gradient(#38bdf8 1px, transparent 1px)'
-              : 'radial-gradient(#93c5fd 1px, transparent 1px)',
+              : 'radial-gradient(#bae6fd 1px, transparent 1px)',
             backgroundSize: '28px 28px',
           }}
         />
