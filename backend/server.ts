@@ -3,6 +3,7 @@ import path from 'node:path';
 import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { SERVER_CONFIG } from './config.ts';
+import { createOAuthRouter, createWellKnownRouter } from './lib/mcpOAuth.ts';
 import { applySecurityAndPrivacyHeaders } from './middleware/security.ts';
 import { createApiRouter } from './routes/api.ts';
 import { createMcpRouter } from './routes/mcp.ts';
@@ -35,8 +36,10 @@ export async function startServer(): Promise<void> {
     next(err);
   });
 
-  // Mount isolated Backend API under /api and Gemini MCP endpoint under /mcp
+  // Mount isolated Backend API under /api and OAuth 2.1 + Gemini MCP endpoints under /.well-known, /oauth, /mcp
   app.use('/api', createApiRouter());
+  app.use('/.well-known', createWellKnownRouter());
+  app.use('/oauth', createOAuthRouter());
   app.use('/mcp', createMcpRouter());
 
   if (!SERVER_CONFIG.isProduction) {

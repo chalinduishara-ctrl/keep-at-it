@@ -4,6 +4,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { SERVER_CONFIG, type McpAuthConfig } from '../config.ts';
 import { buildCurriculumCatalog, buildDailyAffirmations } from '../data/curriculumCatalog.ts';
 import { ApkReleaseStore } from '../lib/apkReleaseStore.ts';
+import { resolvePublicOrigin, verifyMcpBearerToken } from '../lib/mcpOAuth.ts';
 import { ResourceFileStore, ResourceUploadError } from '../lib/resourceFileStore.ts';
 import { createRateLimiter } from '../middleware/rateLimit.ts';
 import { evaluateMathExpression } from '../../src/utils/calculator.ts';
@@ -48,12 +49,6 @@ export interface CreateMcpRouterOptions {
   isR2Enabled?: () => boolean;
   isEncryptionEnabled?: () => boolean;
   allowedOrigins?: Set<string>;
-}
-
-function constantTimeTokenMatch(provided: string, expected: string): boolean {
-  const providedDigest = crypto.createHash('sha256').update(provided, 'utf8').digest();
-  const expectedDigest = crypto.createHash('sha256').update(expected, 'utf8').digest();
-  return crypto.timingSafeEqual(providedDigest, expectedDigest);
 }
 
 function normalizeHostHeader(value: string | string[] | undefined): string {
@@ -376,7 +371,7 @@ export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
       'Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version'
     );
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+    res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate');
 
     if (req.method === 'OPTIONS') {
       res.status(204).end();
@@ -386,7 +381,7 @@ export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
     next();
   });
 
-  // Fail-closed constant-time Bearer token guard + rate limit
+  // Fail-closed constant-time OAuth 2.1 / Bearer token guard + rate limit
   router.use(mcpRateLimit, (req: Request, res: Response, next: NextFunction) => {
     const authConfig = getMcpAuth();
     if (!authConfig.enabled || !authConfig.token) {
@@ -402,21 +397,25 @@ export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
       return;
     }
 
+    const resourceMetaUrl = `${resolvePublicOrigin(req)}/.well-known/oauth-protected-resource`;
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
-      res.setHeader('WWW-Authenticate', 'Bearer realm="do-at-it-mcp"');
-      res.status(401).json(jsonRpcError(null, -32001, 'MCP Bearer authentication required.'));
+      res.setHeader(
+        'WWW-Authenticate',
+        `Bearer realm="do-at-it-mcp", resource_metadata="${resourceMetaUrl}", scope="mcp:tools"`
+      );
+      res.status(401).json(jsonRpcError(null, -32001, 'OAuth 2.1 Bearer authentication required.'));
       return;
     }
 
     const providedToken = header.slice(7).trim();
-    if (
-      !providedToken ||
-      providedToken.length > 512 ||
-      !constantTimeTokenMatch(providedToken, authConfig.token)
-    ) {
-      res.setHeader('WWW-Authenticate', 'Bearer realm="do-at-it-mcp", error="invalid_token"');
-      res.status(401).json(jsonRpcError(null, -32001, 'Invalid MCP Bearer token.'));
+    const verified = providedToken ? verifyMcpBearerToken(providedToken, authConfig) : null;
+    if (!verified || !verified.valid) {
+      res.setHeader(
+        'WWW-Authenticate',
+        `Bearer realm="do-at-it-mcp", error="invalid_token", resource_metadata="${resourceMetaUrl}", scope="mcp:tools"`
+      );
+      res.status(401).json(jsonRpcError(null, -32001, 'Invalid or expired MCP Bearer token.'));
       return;
     }
 
