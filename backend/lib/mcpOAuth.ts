@@ -304,8 +304,12 @@ export function createOAuthRouter(options?: OAuthRouterOptions): Router {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Vary', 'Origin');
 
+    if (req.path === '/authorize') {
+      res.setHeader('Referrer-Policy', 'same-origin');
+    }
+
     const originHeader = req.headers.origin;
-    if (!originHeader) {
+    if (!originHeader || (req.path === '/authorize' && originHeader === 'null')) {
       if (req.method === 'OPTIONS') {
         res.status(204).end();
         return;

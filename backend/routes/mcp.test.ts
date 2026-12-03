@@ -195,11 +195,14 @@ test('/oauth enforces redirect allowlist, PKCE S256, single-use auth codes, and 
     });
     assert.equal(wrongDecision.status, 401);
 
-    // 5. Approve with valid passcode -> 302 redirect to Google OAuth handler with code & state
+    // 5. Approve with valid passcode + privacy-stripped Origin: null (e.g. Brave / noopener popup)
     const approveRes = await fetch(`${rootUrl}/oauth/authorize`, {
       method: 'POST',
       redirect: 'manual',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: 'null',
+      },
       body: new URLSearchParams({
         csrf_token: csrfMatch[1],
         passcode: secretToken,
@@ -213,6 +216,23 @@ test('/oauth enforces redirect allowlist, PKCE S256, single-use auth codes, and 
     assert.equal(redirected.searchParams.get('state'), state);
     const authCode = redirected.searchParams.get('code');
     assert.ok(authCode && authCode.length > 20);
+
+    // 5b. Non-form API endpoint (/oauth/token) must still reject Origin: null
+    const badTokenOrigin = await fetch(`${rootUrl}/oauth/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: 'null',
+      },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: authCode,
+        client_id: client.client_id,
+        redirect_uri: geminiRedirect,
+        code_verifier: verifier,
+      }).toString(),
+    });
+    assert.equal(badTokenOrigin.status, 403);
 
     // 6. Exchange code with valid PKCE verifier
     const tokenRes = await fetch(`${rootUrl}/oauth/token`, {
