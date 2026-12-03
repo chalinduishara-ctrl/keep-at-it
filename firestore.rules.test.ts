@@ -57,10 +57,18 @@ test('community list rules use static-query-evaluable createdAt bounds rather th
   assert.doesNotMatch(rulesText, /allow\s+list:[^\n]*resource\.data\.userId\s+is\s+string/);
 });
 
-test('StudyResource rules allow Term Test fileType and bounded grade and term metadata', () => {
+test('StudyResource rules allow Term Test fileType, open verified access, and anonymization', () => {
   assert.match(rulesText, /'Term Test'/);
   assert.match(rulesText, /data\.grade\s*>=\s*6\s*&&\s*data\.grade\s*<=\s*13/);
   assert.match(rulesText, /data\.term\s*>=\s*1\s*&&\s*data\.term\s*<=\s*3/);
+  assert.match(rulesText, /incoming\(\)\.ownerId\s*==\s*'community'/);
+  assert.match(rulesText, /incoming\(\)\.uploadedBy\s*==\s*'Do at it Community'/);
 });
 
+test('self-service account deletion and full admin moderation rules are present', () => {
+  assert.match(rulesText, /match \/users\/\{uid\}[\s\S]*?allow delete: if isValidId\(uid\) && \(isOwner\(uid\) \|\| isAdmin\(\)\);/);
+  assert.match(rulesText, /match \/publicProfiles\/\{uid\}[\s\S]*?allow delete: if isValidId\(uid\) && \(isOwner\(uid\) \|\| isAdmin\(\)\);/);
+  assert.match(rulesText, /match \/chats\/\{chatId\}[\s\S]*?allow delete: if isValidId\(chatId\) && isVerifiedUser\(\) &&\s*\(request\.auth\.uid in existing\(\)\.participants \|\| isAdmin\(\)\);/);
+  assert.match(rulesText, /request\.auth\.uid in existing\(\)\.memberIds[\s\S]*?!\(request\.auth\.uid in incoming\(\)\.memberIds\)/);
+});
 

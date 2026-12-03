@@ -165,6 +165,7 @@ class _AppShellState extends State<AppShell> {
           bookmarks: c.bookmarks,
           currentUserId: c.profile.uid,
           currentUserName: c.profile.displayName,
+          isAdmin: c.isAdmin,
           onAddResource: c.addResource,
           onDeleteResource: c.deleteResource,
           onAddBookmark: c.addBookmark,
@@ -211,15 +212,18 @@ class _AppShellState extends State<AppShell> {
           posts: c.posts,
           stories: c.stories,
           peers: c.peers,
+          isAdmin: c.isAdmin,
           postCommentsMap: c.postCommentsMap,
           onSelectPostComments: c.subscribePostComments,
           onCreatePost: c.createPost,
           onDeletePost: c.deletePost,
+          onDeleteComment: c.deleteComment,
           onToggleLike: c.toggleLike,
           onToggleBookmarkPost: c.toggleBookmarkPost,
           onAddComment: c.addComment,
           onCreateStory: c.createStory,
           onMarkStoryViewed: c.markStoryViewed,
+          onDeleteStory: c.deleteStory,
           onToggleFollow: c.toggleFollow,
           onMessagePeer: c.openDirectChatFromCommunity,
         );
@@ -231,6 +235,7 @@ class _AppShellState extends State<AppShell> {
           groups: c.groups,
           activeChatMessages: c.activeChatMessages,
           activeGroupMessages: c.activeGroupMessages,
+          isAdmin: c.isAdmin,
           pendingChatId: c.pendingChatId,
           onClearPendingChat: c.clearPendingChat,
           onSelectChat: c.selectChat,
@@ -242,6 +247,13 @@ class _AppShellState extends State<AppShell> {
           onJoinGroupByCode: c.joinGroupByCode,
           onUpdateGroupName: c.renameGroup,
           onToggleGroupAdmin: c.toggleGroupAdmin,
+          onDeleteGroup: c.deleteGroup,
+          onDeleteDirectChat: c.deleteDirectChat,
+          onDeleteMessage: (isGroup, parentId, msgId) => c.deleteMessage(
+            isGroup: isGroup,
+            parentId: parentId,
+            messageId: msgId,
+          ),
           onToggleFollow: c.toggleFollow,
           onUpdateLocation: c.updateUserLocation,
         );
@@ -252,12 +264,14 @@ class _AppShellState extends State<AppShell> {
           onUpdateProfile: c.updateProfile,
           onAddGalleryItem: c.addGalleryItem,
           onSignOut: c.signOut,
+          onDeleteAccount: c.deleteMyAccount,
         );
       case NavTab.settings:
         return SettingsViewScreen(
           settings: c.settings,
           onUpdateSettings: c.updateSettings,
           onResetSettings: c.resetSettings,
+          onDeleteAccount: c.deleteMyAccount,
         );
       case NavTab.admin:
         if (!c.isAdmin) {
@@ -282,12 +296,17 @@ class _AppShellState extends State<AppShell> {
           );
         }
         return AdminOverviewScreen(
+          currentAdminUid: c.profile.uid,
           peers: c.peers,
           resources: c.mergedResources,
           posts: c.posts,
-          groups: c.groups,
+          stories: c.stories,
+          groups: c.adminGroups,
           onDeleteResource: c.deleteResource,
           onDeletePost: c.deletePost,
+          onDeleteStory: c.deleteStory,
+          onDeleteGroup: c.deleteGroup,
+          onDeleteScholarData: c.adminDeleteScholarData,
         );
     }
   }

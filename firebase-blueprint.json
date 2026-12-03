@@ -189,7 +189,7 @@
     },
     "StudyResource": {
       "title": "StudyResource",
-      "description": "Shared O/L or A/L study note, formula sheet, or past paper solution.",
+      "description": "Shared O/L or A/L study note, formula sheet, or past paper solution accessible to all verified scholars without personal uploader attribution.",
       "type": "object",
       "properties": {
         "level": {

@@ -65,6 +65,11 @@ class EduxApiClient {
             .post(uri, headers: reqHeaders, body: jsonEncode(body ?? {}))
             .timeout(const Duration(seconds: 35));
       }
+      if (method == 'DELETE') {
+        return http
+            .delete(uri, headers: reqHeaders)
+            .timeout(const Duration(seconds: 35));
+      }
       return http
           .get(uri, headers: reqHeaders)
           .timeout(const Duration(seconds: 35));
@@ -101,6 +106,14 @@ class EduxApiClient {
 
   static Future<Map<String, dynamic>> fetchBackendAffirmations() =>
       _fetchWithAuth('/api/v1/affirmations');
+
+  static Future<void> deleteResourceFile(String fileKey) async {
+    if (fileKey.trim().isEmpty) return;
+    await _fetchWithAuth(
+      '/api/v1/resources/file?key=${Uri.encodeQueryComponent(fileKey)}',
+      method: 'DELETE',
+    );
+  }
 
   static Future<FocusValidationResponse> validateFocusSessionOnBackend(
     int minutes,

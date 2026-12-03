@@ -15,6 +15,15 @@ class EduxFirestoreService {
   static int _serverClockOffsetMs = 0;
   static int _lastPresenceWriteLocalMs = 0;
 
+  static final RegExp _resourceMarkerRegex = RegExp(
+    r'\n?\[r2-file:(study-resources/[a-zA-Z0-9_-]{1,128}/[a-zA-Z0-9._-]{1,140})\]\s*$',
+  );
+
+  static String? extractResourceAttachmentKey(String content) {
+    final match = _resourceMarkerRegex.firstMatch(content);
+    return match?.group(1);
+  }
+
   static int getServerAdjustedNowMs() =>
       DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs;
 
@@ -611,6 +620,38 @@ class EduxFirestoreService {
     });
   }
 
+  static Stream<List<StudyGroup>> subscribeAllGroupsForAdmin() {
+    return _db.collection('groups').limit(50).snapshots().map((snap) {
+      final groups = snap.docs.map((docSnap) {
+        final d = docSnap.data();
+        final rawMembers = d['members'] is List ? d['members'] as List : [];
+        final members = rawMembers.whereType<Map>().map((m) {
+          final map = Map<String, dynamic>.from(m);
+          return StudyGroupMember(
+            uid: map['uid']?.toString() ?? '',
+            name: map['name']?.toString() ?? 'Scholar',
+            role: map['role']?.toString() ?? 'Member',
+          );
+        }).toList();
+        return StudyGroup(
+          id: docSnap.id,
+          displayId: d['displayId']?.toString() ?? docSnap.id,
+          name: d['name']?.toString() ?? 'Study Group',
+          subject: d['subject']?.toString() ?? 'General',
+          ownerId: d['ownerId']?.toString() ?? '',
+          admins: d['admins'] is List
+              ? (d['admins'] as List).map((e) => e.toString()).toList()
+              : const [],
+          members: members,
+          messages: const [],
+          createdAt: _toIsoString(d['createdAt']),
+        );
+      }).toList();
+      groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return groups;
+    });
+  }
+
   static Stream<List<ChatMessage>> subscribeGroupMessages(String groupId) {
     return _db
         .collection('groups')
@@ -731,8 +772,7 @@ class EduxFirestoreService {
           resource.summary, BlueprintLimits.maxResourceSummaryLength),
       'content': sanitizeBoundedText(
           resource.content, BlueprintLimits.maxResourceContentLength),
-      'uploadedBy':
-          sanitizeBoundedText(resource.uploadedBy, BlueprintLimits.maxDisplayNameLength),
+      'uploadedBy': 'Do at it Community',
       'ownerId': uid,
       'fileType': resource.fileType,
       if (cleanGrade != null) 'grade': cleanGrade,
@@ -983,7 +1023,27 @@ class EduxFirestoreService {
   }
 
   static Future<void> deletePostInDb(String postId) async {
+    final commentsSnap = await _db
+        .collection('posts')
+        .doc(postId)
+        .collection('comments')
+        .where('createdAt', isGreaterThanOrEqualTo: _communityEpoch)
+        .get();
+    await _commitOpsInChunks(
+      commentsSnap.docs
+          .map((cDoc) => (WriteBatch batch) => batch.delete(cDoc.ref))
+          .toList(),
+    );
     await _db.collection('posts').doc(postId).delete();
+  }
+
+  static Future<void> deleteCommentInDb(String postId, String commentId) async {
+    await _db
+        .collection('posts')
+        .doc(postId)
+        .collection('comments')
+        .doc(commentId)
+        .delete();
   }
 
   static Future<void> addCommentInDb(
@@ -1036,6 +1096,10 @@ class EduxFirestoreService {
     } catch (_) {
       // Non-critical
     }
+  }
+
+  static Future<void> deleteStoryInDb(String storyId) async {
+    await _db.collection('stories').doc(storyId).delete();
   }
 
   static Future<void> toggleFollowPeerInDb(
@@ -1268,5 +1332,259 @@ class EduxFirestoreService {
       'text': cleanText,
       'createdAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  static Future<void> _commitOpsInChunks(
+    List<void Function(WriteBatch)> ops, {
+    int chunkSize = 400,
+  }) async {
+    for (var i = 0; i < ops.length; i += chunkSize) {
+      final end = (i + chunkSize) > ops.length ? ops.length : (i + chunkSize);
+      final chunk = ops.sublist(i, end);
+      if (chunk.isEmpty) continue;
+      final batch = _db.batch();
+      for (final op in chunk) {
+        op(batch);
+      }
+      await batch.commit();
+    }
+  }
+
+  static Future<void> deleteDirectMessageInDb(
+    String chatId,
+    String messageId,
+  ) async {
+    await _db
+        .collection('chats')
+        .doc(chatId)
+        .collection('messages')
+        .doc(messageId)
+        .delete();
+  }
+
+  static Future<void> deleteDirectChatInDb(String chatId) async {
+    final msgsSnap = await _db
+        .collection('chats')
+        .doc(chatId)
+        .collection('messages')
+        .get();
+    await _commitOpsInChunks(
+      msgsSnap.docs
+          .map((mDoc) => (WriteBatch batch) => batch.delete(mDoc.ref))
+          .toList(),
+    );
+    await _db.collection('chats').doc(chatId).delete();
+  }
+
+  static Future<void> deleteGroupMessageInDb(
+    String groupId,
+    String messageId,
+  ) async {
+    await _db
+        .collection('groups')
+        .doc(groupId)
+        .collection('messages')
+        .doc(messageId)
+        .delete();
+  }
+
+  static Future<void> deleteGroupInDb(String groupId) async {
+    final msgsSnap = await _db
+        .collection('groups')
+        .doc(groupId)
+        .collection('messages')
+        .get();
+    await _commitOpsInChunks(
+      msgsSnap.docs
+          .map((mDoc) => (WriteBatch batch) => batch.delete(mDoc.ref))
+          .toList(),
+    );
+    await _db.collection('groups').doc(groupId).delete();
+  }
+
+  static Future<void> _cascadeDeleteUserFirestoreData(
+    String targetUid, {
+    required bool deleteUploadedResources,
+    Future<void> Function(String fileKey)? onDeleteR2File,
+  }) async {
+    if (!isValidBlueprintId(targetUid)) {
+      throw Exception('Invalid user identifier.');
+    }
+
+    final subcollectionOps = <void Function(WriteBatch)>[];
+    final rootOps = <void Function(WriteBatch)>[];
+    final r2KeysToDelete = <String>[];
+
+    final results = await Future.wait<QuerySnapshot<Map<String, dynamic>>>([
+      _db.collection('tasks').where('uid', isEqualTo: targetUid).get(),
+      _db
+          .collection('posts')
+          .where('createdAt', isGreaterThanOrEqualTo: _communityEpoch)
+          .get(),
+      _db
+          .collection('stories')
+          .where('createdAt', isGreaterThanOrEqualTo: _communityEpoch)
+          .get(),
+      _db.collection('chats').where('participants', arrayContains: targetUid).get(),
+      _db.collection('groups').where('memberIds', arrayContains: targetUid).get(),
+      _db.collection('resources').where('level', whereIn: ['ol', 'al']).get(),
+    ]);
+
+    final tasksSnap = results[0];
+    final postsSnap = results[1];
+    final storiesSnap = results[2];
+    final chatsSnap = results[3];
+    final groupsSnap = results[4];
+    final resourcesSnap = results[5];
+
+    for (final d in tasksSnap.docs) {
+      rootOps.add((batch) => batch.delete(d.ref));
+    }
+
+    final userPosts =
+        postsSnap.docs.where((d) => d.data()['userId'] == targetUid).toList();
+    await Future.wait(
+      userPosts.map((pDoc) async {
+        final commentsSnap = await _db
+            .collection('posts')
+            .doc(pDoc.id)
+            .collection('comments')
+            .where('createdAt', isGreaterThanOrEqualTo: _communityEpoch)
+            .get();
+        for (final cDoc in commentsSnap.docs) {
+          subcollectionOps.add((batch) => batch.delete(cDoc.ref));
+        }
+        rootOps.add((batch) => batch.delete(pDoc.ref));
+      }),
+    );
+
+    for (final d in storiesSnap.docs) {
+      if (d.data()['userId'] == targetUid) {
+        rootOps.add((batch) => batch.delete(d.ref));
+      }
+    }
+
+    await Future.wait(
+      chatsSnap.docs.map((cDoc) async {
+        final msgsSnap = await _db
+            .collection('chats')
+            .doc(cDoc.id)
+            .collection('messages')
+            .get();
+        for (final mDoc in msgsSnap.docs) {
+          subcollectionOps.add((batch) => batch.delete(mDoc.ref));
+        }
+        rootOps.add((batch) => batch.delete(cDoc.ref));
+      }),
+    );
+
+    await Future.wait(
+      groupsSnap.docs.map((gDoc) async {
+        final d = gDoc.data();
+        final ownerId = d['ownerId']?.toString() ?? '';
+        if (ownerId == targetUid) {
+          final msgsSnap = await _db
+              .collection('groups')
+              .doc(gDoc.id)
+              .collection('messages')
+              .get();
+          for (final mDoc in msgsSnap.docs) {
+            subcollectionOps.add((batch) => batch.delete(mDoc.ref));
+          }
+          rootOps.add((batch) => batch.delete(gDoc.ref));
+        } else {
+          final existingMemberIds = d['memberIds'] is List
+              ? (d['memberIds'] as List).map((e) => e.toString()).toList()
+              : <String>[];
+          final existingAdmins = d['admins'] is List
+              ? (d['admins'] as List).map((e) => e.toString()).toList()
+              : <String>[];
+          final existingMembers = d['members'] is List
+              ? (d['members'] as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+              : <Map<String, dynamic>>[];
+
+          final nextMemberIds =
+              existingMemberIds.where((id) => id != targetUid).toList();
+          final nextAdmins =
+              existingAdmins.where((id) => id != targetUid).toList();
+          final nextMembers = existingMembers
+              .where((m) => m['uid']?.toString() != targetUid)
+              .toList();
+
+          if (nextMemberIds.length == existingMemberIds.length - 1 &&
+              nextMembers.length == existingMembers.length - 1 &&
+              nextMemberIds.isNotEmpty) {
+            rootOps.add((batch) => batch.update(gDoc.ref, {
+                  'memberIds': nextMemberIds,
+                  'admins': nextAdmins.isNotEmpty
+                      ? nextAdmins
+                      : (ownerId.isNotEmpty ? [ownerId] : nextMemberIds.take(1).toList()),
+                  'members': nextMembers,
+                  'updatedAt': FieldValue.serverTimestamp(),
+                }));
+          }
+        }
+      }),
+    );
+
+    for (final rDoc in resourcesSnap.docs) {
+      final d = rDoc.data();
+      if (d['ownerId'] != targetUid) continue;
+      if (deleteUploadedResources) {
+        final content = d['content']?.toString() ?? '';
+        final fileKey = extractResourceAttachmentKey(content);
+        if (fileKey != null && fileKey.isNotEmpty) {
+          r2KeysToDelete.add(fileKey);
+        }
+        rootOps.add((batch) => batch.delete(rDoc.ref));
+      } else {
+        rootOps.add((batch) => batch.update(rDoc.ref, {
+              'ownerId': 'community',
+              'uploadedBy': 'Do at it Community',
+              'updatedAt': FieldValue.serverTimestamp(),
+            }));
+      }
+    }
+
+    if (onDeleteR2File != null && r2KeysToDelete.isNotEmpty) {
+      await Future.wait(
+        r2KeysToDelete.map((key) => onDeleteR2File(key).catchError((_) {})),
+      );
+    }
+
+    // Phase 1: Delete subcollections first while parent docs still exist for rules `get(...)`
+    await _commitOpsInChunks(subcollectionOps);
+
+    // Phase 2: Delete parent documents + user profile docs
+    rootOps.add((batch) => batch.delete(_db.collection('publicProfiles').doc(targetUid)));
+    rootOps.add((batch) => batch.delete(_db.collection('users').doc(targetUid)));
+    await _commitOpsInChunks(rootOps);
+  }
+
+  static Future<void> adminDeleteScholarDataInDb(
+    String targetUid, {
+    bool deleteUploadedResources = false,
+    Future<void> Function(String fileKey)? onDeleteR2File,
+  }) async {
+    await _cascadeDeleteUserFirestoreData(
+      targetUid,
+      deleteUploadedResources: deleteUploadedResources,
+      onDeleteR2File: onDeleteR2File,
+    );
+  }
+
+  static Future<void> deleteOwnAccountDataInDb(
+    String uid, {
+    required bool deleteUploadedResources,
+    Future<void> Function(String fileKey)? onDeleteR2File,
+  }) async {
+    await _cascadeDeleteUserFirestoreData(
+      uid,
+      deleteUploadedResources: deleteUploadedResources,
+      onDeleteR2File: onDeleteR2File,
+    );
   }
 }

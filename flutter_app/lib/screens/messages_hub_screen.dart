@@ -17,6 +17,7 @@ class MessagesHubScreen extends StatefulWidget {
   final List<StudyGroup> groups;
   final List<ChatMessage> activeChatMessages;
   final List<ChatMessage> activeGroupMessages;
+  final bool isAdmin;
   final String? pendingChatId;
   final VoidCallback? onClearPendingChat;
   final ValueChanged<String?> onSelectChat;
@@ -28,6 +29,9 @@ class MessagesHubScreen extends StatefulWidget {
   final Future<bool> Function(String code) onJoinGroupByCode;
   final void Function(String groupId, String name) onUpdateGroupName;
   final void Function(String groupId, String memberUid) onToggleGroupAdmin;
+  final ValueChanged<String>? onDeleteGroup;
+  final ValueChanged<String>? onDeleteDirectChat;
+  final void Function(bool isGroup, String parentId, String messageId)? onDeleteMessage;
   final ValueChanged<String>? onToggleFollow;
   final void Function({
     double? approxLat,
@@ -43,6 +47,7 @@ class MessagesHubScreen extends StatefulWidget {
     required this.groups,
     required this.activeChatMessages,
     required this.activeGroupMessages,
+    this.isAdmin = false,
     this.pendingChatId,
     this.onClearPendingChat,
     required this.onSelectChat,
@@ -54,6 +59,9 @@ class MessagesHubScreen extends StatefulWidget {
     required this.onJoinGroupByCode,
     required this.onUpdateGroupName,
     required this.onToggleGroupAdmin,
+    this.onDeleteGroup,
+    this.onDeleteDirectChat,
+    this.onDeleteMessage,
     this.onToggleFollow,
     this.onUpdateLocation,
   });
@@ -68,6 +76,7 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
   String? _selectedGroupId;
   bool _mobileThreadOpen = false;
   String _joinError = '';
+  String? _confirmDeleteChatId;
 
   final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _joinCodeCtrl = TextEditingController();
@@ -792,124 +801,189 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
 
   void _openGroupSettings(StudyGroup group) {
     final renameCtrl = TextEditingController(text: group.name);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    var confirmDeleteGroup = false;
+    final canDeleteGroup = (group.ownerId == widget.profile.uid || widget.isAdmin) &&
+        widget.onDeleteGroup != null &&
+        !group.id.startsWith('grp-');
     EduxGlassDialog.show<void>(
       context,
       title: 'Group Settings',
       subtitle: 'Code: ${group.displayId} · ${group.subject}',
       icon: Icons.tune_rounded,
       maxWidth: 480,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: renameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Group Name',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              EduxPrimaryButton(
-                onPressed: () {
-                  if (renameCtrl.text.trim().isNotEmpty) {
-                    widget.onUpdateGroupName(group.id, renameCtrl.text.trim());
-                  }
-                },
-                label: 'Rename',
-                height: 46,
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Members (${group.members.length})',
-            style: EduxText.body(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: isDark ? EduxColors.slate400 : EduxColors.slate500,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...group.members.map((m) {
-            final canManage = group.ownerId == widget.profile.uid && m.uid != widget.profile.uid;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                color: isDark
-                    ? EduxColors.slate950.withOpacity(0.6)
-                    : EduxColors.sky50.withOpacity(0.75),
-                border: Border.all(
-                  color: isDark ? Colors.white.withOpacity(0.08) : EduxColors.sky100,
-                ),
-              ),
-              child: Row(
+              Row(
                 children: [
                   Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        _openPeerProfileModal(
-                          uid: m.uid,
-                          displayName: m.name,
-                        );
-                      },
-                      child: Row(
-                        children: [
-                          ScholarAvatar(
-                            name: m.name,
-                            photoURL: _peerPhoto(m.uid),
-                            size: ScholarAvatarSize.sm,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  m.name,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: EduxText.body(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark ? Colors.white : EduxColors.slate900,
-                                  ),
-                                ),
-                                Text(
-                                  m.role,
-                                  style: EduxText.mono(
-                                    fontSize: 11,
-                                    color: isDark ? EduxColors.slate400 : EduxColors.slate500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                    child: TextField(
+                      controller: renameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Group Name',
                       ),
                     ),
                   ),
-                  if (canManage)
-                    EduxSecondaryButton(
-                      onPressed: () {
-                        widget.onToggleGroupAdmin(group.id, m.uid);
-                        Navigator.of(context).pop();
-                      },
-                      label: m.role == 'Admin' ? 'Remove Admin' : 'Make Admin',
-                      height: 36,
-                    ),
+                  const SizedBox(width: 8),
+                  EduxPrimaryButton(
+                    onPressed: () {
+                      if (renameCtrl.text.trim().isNotEmpty) {
+                        widget.onUpdateGroupName(group.id, renameCtrl.text.trim());
+                      }
+                    },
+                    label: 'Rename',
+                    height: 46,
+                  ),
                 ],
               ),
-            );
-          }),
-        ],
+              const SizedBox(height: 18),
+              Text(
+                'Members (${group.members.length})',
+                style: EduxText.body(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...group.members.map((m) {
+                final canManage =
+                    group.ownerId == widget.profile.uid && m.uid != widget.profile.uid;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: isDark
+                        ? EduxColors.slate950.withOpacity(0.6)
+                        : EduxColors.sky50.withOpacity(0.75),
+                    border: Border.all(
+                      color: isDark ? Colors.white.withOpacity(0.08) : EduxColors.sky100,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            _openPeerProfileModal(
+                              uid: m.uid,
+                              displayName: m.name,
+                            );
+                          },
+                          child: Row(
+                            children: [
+                              ScholarAvatar(
+                                name: m.name,
+                                photoURL: _peerPhoto(m.uid),
+                                size: ScholarAvatarSize.sm,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      m.name,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: EduxText.body(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? Colors.white : EduxColors.slate900,
+                                      ),
+                                    ),
+                                    Text(
+                                      m.role,
+                                      style: EduxText.mono(
+                                        fontSize: 11,
+                                        color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (canManage)
+                        EduxSecondaryButton(
+                          onPressed: () {
+                            widget.onToggleGroupAdmin(group.id, m.uid);
+                            Navigator.of(ctx).pop();
+                          },
+                          label: m.role == 'Admin' ? 'Remove Admin' : 'Make Admin',
+                          height: 36,
+                        ),
+                    ],
+                  ),
+                );
+              }),
+              if (canDeleteGroup) ...[
+                const SizedBox(height: 10),
+                Divider(
+                  color: isDark
+                      ? Colors.white.withOpacity(0.10)
+                      : EduxColors.sky200.withOpacity(0.75),
+                ),
+                const SizedBox(height: 10),
+                if (confirmDeleteGroup)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Delete study group & all messages?',
+                          style: EduxText.body(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          widget.onDeleteGroup!(group.id);
+                          Navigator.of(ctx).pop();
+                          setState(() {
+                            _selectedGroupId = null;
+                            _mobileThreadOpen = false;
+                          });
+                        },
+                        child: Text(
+                          'Confirm',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setModalState(() => confirmDeleteGroup = false),
+                        child: const Text('Cancel'),
+                      ),
+                    ],
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: EduxSecondaryButton(
+                      onPressed: () => setModalState(() => confirmDeleteGroup = true),
+                      icon: Icons.delete_outline_rounded,
+                      label: 'Delete Study Group',
+                      accentColor: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                      height: 40,
+                    ),
+                  ),
+              ],
+            ],
+          );
+        },
       ),
       actions: [
         EduxSecondaryButton(
@@ -1620,6 +1694,50 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                               _openCallOverlay(activeChat.peerName, true),
                           icon: const Icon(Icons.videocam_outlined, size: 21),
                         ),
+                        if (widget.onDeleteDirectChat != null &&
+                            !activeChat.id.startsWith('chat-'))
+                          _confirmDeleteChatId == activeChat.id
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () {
+                                        widget.onDeleteDirectChat!(activeChat.id);
+                                        setState(() {
+                                          _selectedChatId = null;
+                                          _mobileThreadOpen = false;
+                                          _confirmDeleteChatId = null;
+                                        });
+                                      },
+                                      child: Text(
+                                        'Confirm',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? EduxColors.rose400
+                                              : EduxColors.rose600,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => setState(
+                                          () => _confirmDeleteChatId = null),
+                                      child: const Text('Cancel'),
+                                    ),
+                                  ],
+                                )
+                              : IconButton(
+                                  tooltip: 'Delete conversation',
+                                  onPressed: () => setState(
+                                      () => _confirmDeleteChatId = activeChat.id),
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 20,
+                                    color: isDark
+                                        ? EduxColors.rose400
+                                        : EduxColors.rose600,
+                                  ),
+                                ),
                       ],
                     ),
                   ),
@@ -1703,6 +1821,13 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                           itemBuilder: (_, idx) {
                             final msg = msgs[idx];
                             final mine = msg.senderId == widget.profile.uid;
+                            final canDeleteMsg = (mine ||
+                                    widget.isAdmin ||
+                                    (_isGroupsTab &&
+                                        activeGroup != null &&
+                                        activeGroup.ownerId == widget.profile.uid)) &&
+                                widget.onDeleteMessage != null &&
+                                msg.id != 'preview';
                             return Align(
                               alignment: mine
                                   ? Alignment.centerRight
@@ -1770,18 +1895,54 @@ class _MessagesHubScreenState extends State<MessagesHubScreen> {
                                       ),
                                     ),
                                     const SizedBox(height: 3),
-                                    Text(
-                                      formatRelativeTime(msg.createdAt),
-                                      style: EduxText.mono(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: mine
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary
-                                                .withOpacity(0.75)
-                                            : EduxColors.slate400,
-                                      ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          formatRelativeTime(msg.createdAt),
+                                          style: EduxText.mono(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: mine
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .onPrimary
+                                                    .withOpacity(0.75)
+                                                : EduxColors.slate400,
+                                          ),
+                                        ),
+                                        if (canDeleteMsg) ...[
+                                          const SizedBox(width: 8),
+                                          InkWell(
+                                            borderRadius: BorderRadius.circular(6),
+                                            onTap: () {
+                                              final parentId = _isGroupsTab
+                                                  ? activeGroup!.id
+                                                  : activeChat!.id;
+                                              widget.onDeleteMessage!(
+                                                _isGroupsTab,
+                                                parentId,
+                                                msg.id,
+                                              );
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(2),
+                                              child: Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 13,
+                                                color: mine
+                                                    ? Theme.of(context)
+                                                        .colorScheme
+                                                        .onPrimary
+                                                        .withOpacity(0.82)
+                                                    : (isDark
+                                                        ? EduxColors.rose400
+                                                        : EduxColors.rose600),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ],
                                 ),

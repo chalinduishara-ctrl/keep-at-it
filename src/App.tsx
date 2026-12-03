@@ -26,6 +26,9 @@ import {
 import { INITIAL_WORKSPACE_STATE } from './data/seedData';
 import {
   auth,
+  deleteCurrentAuthUserWithReauth,
+  isRecentLoginFresh,
+  reauthenticateWithGoogle,
   signInWithGoogle,
   signOutFirebase,
   testConnection,
@@ -47,14 +50,22 @@ import {
 import {
   addCommentInDb,
   addGalleryItemInDb,
+  adminDeleteScholarDataInDb,
   clearCompletedTasksInDb,
   createGroupInDb,
   createPostInDb,
   createResourceInDb,
   createStoryInDb,
   createTaskInDb,
+  deleteCommentInDb,
+  deleteDirectChatInDb,
+  deleteDirectMessageInDb,
+  deleteGroupInDb,
+  deleteGroupMessageInDb,
+  deleteOwnAccountDataInDb,
   deletePostInDb,
   deleteResourceInDb,
+  deleteStoryInDb,
   deleteTaskInDb,
   ensureDirectChatInDb,
   ensureUserWorkspace,
@@ -68,6 +79,7 @@ import {
   sendDirectMessageInDb,
   sendGroupMessageInDb,
   setScholarPresenceInDb,
+  subscribeAllGroupsForAdmin,
   subscribeChatMessages,
   subscribeDirectChats,
   subscribeGroupMessages,
@@ -255,6 +267,8 @@ export default function App() {
   const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [groups, setGroups] = useState<StudyGroup[]>([]);
+  const [adminGroups, setAdminGroups] = useState<StudyGroup[]>([]);
+  const isDeletingAccountRef = useRef(false);
 
   // On-demand subcollection states (keeps Firestore read usage tiny under high traffic)
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -350,6 +364,7 @@ export default function App() {
   }, [effectiveThemeMode]);
 
   const showCleanError = useCallback((err: unknown, fallback: string) => {
+    if (isDeletingAccountRef.current) return;
     const formatMsg = (raw?: string): string => {
       if (!raw) return fallback;
       if (raw.toLowerCase().includes('missing or insufficient permissions')) {
@@ -403,6 +418,7 @@ export default function App() {
         setPeers([]);
         setChats([]);
         setGroups([]);
+        setAdminGroups([]);
         setExpandedPostIds([]);
         setPostCommentsMap({});
         setActiveChatId(null);
@@ -482,6 +498,7 @@ export default function App() {
       });
 
     const pushPresence = (force = false, explicitOnline?: boolean) => {
+      if (isDeletingAccountRef.current) return;
       const targetOnline = explicitOnline ?? computeOnline();
       if (!force && lastSentOnline === targetOnline) return;
       lastSentOnline = targetOnline;
@@ -606,6 +623,14 @@ export default function App() {
   }, [chats, effectivePeers]);
 
   const isAdmin = isAdminEmail(userWorkspace.profile.email || authUser?.email);
+
+  useEffect(() => {
+    if (!authUser || !isAdmin) {
+      setAdminGroups([]);
+      return;
+    }
+    return subscribeAllGroupsForAdmin(setAdminGroups);
+  }, [authUser, isAdmin]);
 
   const sidebarGroups = useMemo(() => {
     if (!isAdmin) return BASE_SIDEBAR_GROUPS;
@@ -774,6 +799,11 @@ export default function App() {
     void runDbAction(() => deletePostInDb(postId));
   };
 
+  const handleDeleteComment = (postId: string, commentId: string) => {
+    if (!postId || postId.startsWith('post-') || !commentId || commentId.startsWith('c-')) return;
+    void runDbAction(() => deleteCommentInDb(postId, commentId));
+  };
+
   const handleToggleLike = (postId: string) => {
     if (!authUser || !postId || postId.startsWith('post-')) return;
     const post = posts.find((p) => p.id === postId);
@@ -802,6 +832,11 @@ export default function App() {
   const handleCreateStory = (story: StoryItem) => {
     if (!authUser) return;
     void runDbAction(() => createStoryInDb(authUser.uid, userWorkspace.profile, story));
+  };
+
+  const handleDeleteStory = (storyId: string) => {
+    if (!storyId || storyId.startsWith('story-')) return;
+    void runDbAction(() => deleteStoryInDb(storyId));
   };
 
   const handleMarkStoryViewed = (storyId: string) => {
@@ -867,6 +902,92 @@ export default function App() {
     const group = groups.find((g) => g.id === groupId);
     if (!group) return;
     void runDbAction(() => toggleGroupAdminInDb(groupId, group, memberUid));
+  };
+
+  const handleDeleteGroup = (groupId: string) => {
+    if (!groupId || groupId.startsWith('grp-')) return;
+    void runDbAction(async () => {
+      if (activeGroupId === groupId) {
+        setActiveGroupId(null);
+      }
+      await deleteGroupInDb(groupId);
+    });
+  };
+
+  const handleDeleteDirectChat = (chatId: string) => {
+    if (!chatId || chatId.startsWith('chat-')) return;
+    void runDbAction(async () => {
+      if (activeChatId === chatId) {
+        setActiveChatId(null);
+      }
+      await deleteDirectChatInDb(chatId);
+    });
+  };
+
+  const handleDeleteMessage = (
+    kind: 'direct' | 'group',
+    parentId: string,
+    messageId: string
+  ) => {
+    if (!parentId || !messageId || messageId === 'preview') return;
+    void runDbAction(() =>
+      kind === 'direct'
+        ? deleteDirectMessageInDb(parentId, messageId)
+        : deleteGroupMessageInDb(parentId, messageId)
+    );
+  };
+
+  const handleAdminDeleteScholar = async (targetUid: string): Promise<void> => {
+    if (!isAdmin || !targetUid || targetUid === authUser?.uid) return;
+    await runDbAction(
+      () =>
+        adminDeleteScholarDataInDb(targetUid, {
+          deleteUploadedResources: false,
+          onDeleteR2File: async (fileKey) => {
+            await deleteResourceFile(fileKey);
+          },
+        }),
+      'Could not remove scholar cloud data.'
+    );
+  };
+
+  const handleDeleteMyAccount = async (options: {
+    deleteUploadedResources: boolean;
+  }): Promise<void> => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new Error('No signed-in account found.');
+    }
+
+    let targetUser = currentUser;
+    if (!isRecentLoginFresh(currentUser)) {
+      try {
+        targetUser = await reauthenticateWithGoogle(currentUser);
+      } catch {
+        throw new Error('Google re-authentication is required before deleting your account.');
+      }
+    }
+
+    isDeletingAccountRef.current = true;
+    try {
+      setActionError(null);
+      await deleteOwnAccountDataInDb(targetUser.uid, {
+        deleteUploadedResources: options.deleteUploadedResources,
+        onDeleteR2File: async (fileKey) => {
+          await deleteResourceFile(fileKey);
+        },
+      });
+      clearCryptoVault();
+      await deleteCurrentAuthUserWithReauth(targetUser);
+      setActiveTab('edux');
+    } catch (err) {
+      showCleanError(err, 'Unable to delete account right now.');
+      throw err instanceof Error
+        ? err
+        : new Error('Unable to delete account right now.');
+    } finally {
+      isDeletingAccountRef.current = false;
+    }
   };
 
   // Profile, Backups & Settings handlers
@@ -1341,6 +1462,7 @@ export default function App() {
               bookmarks={userWorkspace.bookmarks}
               currentUserId={userWorkspace.profile.uid}
               currentUserName={userWorkspace.profile.displayName}
+              isAdmin={isAdmin}
               onAddResource={handleAddResource}
               onDeleteResource={handleDeleteResource}
               onAddBookmark={handleAddBookmark}
@@ -1390,6 +1512,7 @@ export default function App() {
           {activeTab === 'community' && (
             <SocialCommunity
               profile={userWorkspace.profile}
+              isAdmin={isAdmin}
               posts={posts}
               stories={stories}
               peers={effectivePeers}
@@ -1397,10 +1520,12 @@ export default function App() {
               onSelectPostComments={handleSelectPostComments}
               onCreatePost={handleCreatePost}
               onDeletePost={handleDeletePost}
+              onDeleteComment={handleDeleteComment}
               onToggleLike={handleToggleLike}
               onToggleBookmarkPost={handleToggleBookmarkPost}
               onAddComment={handleAddComment}
               onCreateStory={handleCreateStory}
+              onDeleteStory={handleDeleteStory}
               onMarkStoryViewed={handleMarkStoryViewed}
               onToggleFollow={handleToggleFollow}
               onMessagePeer={handleOpenMessageFromCommunity}
@@ -1410,6 +1535,7 @@ export default function App() {
           {activeTab === 'messages' && (
             <MessagesHub
               profile={userWorkspace.profile}
+              isAdmin={isAdmin}
               peers={effectivePeers}
               chats={enrichedChats}
               groups={groups}
@@ -1424,6 +1550,9 @@ export default function App() {
               onJoinGroupByCode={handleJoinGroupByCode}
               onUpdateGroupName={handleUpdateGroupName}
               onToggleGroupAdmin={handleToggleGroupAdmin}
+              onDeleteGroup={handleDeleteGroup}
+              onDeleteDirectChat={handleDeleteDirectChat}
+              onDeleteMessage={handleDeleteMessage}
               onUpdateLocation={handleUpdateLocation}
               onToggleFollow={handleToggleFollow}
               initialSelectedChatId={pendingChatId}
@@ -1437,6 +1566,7 @@ export default function App() {
               onUpdateProfile={handleUpdateProfile}
               onAddGalleryItem={handleAddGalleryItem}
               onSignOut={() => void handleSignOut()}
+              onDeleteAccount={handleDeleteMyAccount}
             />
           )}
 
@@ -1447,6 +1577,7 @@ export default function App() {
               settings={userWorkspace.settings}
               onUpdateSettings={handleUpdateSettings}
               onResetSettings={handleResetSettings}
+              onDeleteAccount={handleDeleteMyAccount}
             />
           )}
 
@@ -1456,12 +1587,17 @@ export default function App() {
 
           {activeTab === 'admin' && isAdmin && (
             <AdminOverview
+              currentAdminUid={userWorkspace.profile.uid}
               peers={effectivePeers}
               resources={mergedResources}
               posts={posts}
-              groups={groups}
+              stories={stories}
+              groups={adminGroups.length > 0 ? adminGroups : groups}
               onDeleteResource={handleDeleteResource}
               onDeletePost={handleDeletePost}
+              onDeleteStory={handleDeleteStory}
+              onDeleteGroup={handleDeleteGroup}
+              onDeleteScholarData={handleAdminDeleteScholar}
               onOpenAppRelease={() => handleNavigate('download')}
             />
           )}

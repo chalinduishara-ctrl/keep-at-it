@@ -3,9 +3,10 @@
 ## 1. Core Data Invariants
 1. **Verified Identity Gate**: Every authenticated read/write requires `request.auth != null && request.auth.token.email_verified == true`.
 2. **PII Isolation (Split Collection)**: Private user details (`email`, `timetable`, `bookmarks`, `settings`) live strictly in `/users/{uid}` (readable/writable only by `uid` or verified admin). Public peer discovery and leaderboard cards live in `/publicProfiles/{uid}` with zero email or private fields.
-3. **Strict Ownership & Immutability**: `uid`, `ownerId`, `userId`, `senderId`, and `createdAt` are immutable after document creation and strictly equal to `request.auth.uid` and `request.time`.
-4. **Master Gate Subcollections**: Comments require an existing parent post; direct messages require membership in `chats/{chatId}.participants`; group messages require membership in `groups/{groupId}.memberIds`.
+3. **Strict Ownership & Immutability**: `uid`, `ownerId`, `userId`, `senderId`, and `createdAt` are immutable after document creation and strictly equal to `request.auth.uid` and `request.time`, except for explicit resource anonymization (`ownerId: "community"`, `uploadedBy: "Do at it Community"`) or self-removal from study groups on account deletion.
+4. **Master Gate Subcollections**: Comments require an existing parent post; direct messages require membership in `chats/{chatId}.participants`; group messages require membership in `groups/{groupId}.memberIds`. Admins (`isAdmin()`) have full moderation read/delete access across all collections and subcollections.
 5. **Anti-Update-Gap & Bounded Arrays**: All mutations pass `isValid[Entity](incoming())`, enforce strict `keys().hasAll(...)` + `keys().hasOnly(...)` on create, `diff().affectedKeys().hasOnly(...)` on update, and cap strings/arrays to prevent Denial-of-Wallet resource exhaustion.
+6. **Self-Service Account Deletion & Open Library Access**: Verified users can delete their own `/users/{uid}`, `/publicProfiles/{uid}`, tasks, posts (+ comments), stories, 1:1 chats (+ messages), owned study groups (+ messages), and remove themselves from joined study groups. Shared notes & past papers remain universally accessible to all verified scholars with neutral community attribution (zero uploader PII).
 
 ## 2. The "Dirty Dozen" Rejected Payloads
 1. **Unverified Admin Email Spoof**: Token has `email: "chiliduishara@gmail.com"` with `email_verified: false` -> `PERMISSION_DENIED`.

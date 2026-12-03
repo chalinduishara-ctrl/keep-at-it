@@ -22,6 +22,7 @@ class ProfileViewScreen extends StatefulWidget {
   }) onUpdateProfile;
   final void Function(String title, String caption) onAddGalleryItem;
   final Future<void> Function() onSignOut;
+  final Future<void> Function({required bool deleteUploadedResources})? onDeleteAccount;
 
   const ProfileViewScreen({
     super.key,
@@ -30,6 +31,7 @@ class ProfileViewScreen extends StatefulWidget {
     required this.onUpdateProfile,
     required this.onAddGalleryItem,
     required this.onSignOut,
+    this.onDeleteAccount,
   });
 
   @override
@@ -44,6 +46,208 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) setState(() => _savedNotice = false);
     });
+  }
+
+  void _openDeleteAccountModal() {
+    final handler = widget.onDeleteAccount;
+    if (handler == null) return;
+    final confirmCtrl = TextEditingController();
+    var deleteUploadedNotes = false;
+    var deleting = false;
+    var errorMsg = '';
+
+    EduxGlassDialog.show<void>(
+      context,
+      title: 'Delete Account Permanently',
+      subtitle: 'This removes your account and cloud study data',
+      icon: Icons.warning_amber_rounded,
+      maxWidth: 460,
+      child: StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final canConfirm =
+              !deleting && confirmCtrl.text.trim().toUpperCase() == 'DELETE';
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Deleting your account permanently removes your scholar profile, tasks, timetable, study links, posts, stories, and personal messages. Google verification may be required.',
+                style: EduxText.body(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: isDark ? EduxColors.slate300 : EduxColors.slate700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: deleting
+                    ? null
+                    : () => setModalState(
+                          () => deleteUploadedNotes = !deleteUploadedNotes,
+                        ),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: isDark
+                        ? EduxColors.slate950.withOpacity(0.6)
+                        : EduxColors.sky50.withOpacity(0.9),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withOpacity(0.10)
+                          : EduxColors.sky200,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Checkbox(
+                        value: deleteUploadedNotes,
+                        onChanged: deleting
+                            ? null
+                            : (v) => setModalState(
+                                  () => deleteUploadedNotes = v == true,
+                                ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Also delete my uploaded notes & past papers',
+                              style: EduxText.body(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : EduxColors.slate900,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Leave unchecked to keep shared notes available anonymously for other students.',
+                              style: EduxText.body(
+                                fontSize: 11.5,
+                                color: isDark
+                                    ? EduxColors.slate400
+                                    : EduxColors.slate500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: confirmCtrl,
+                enabled: !deleting,
+                onChanged: (_) => setModalState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Type DELETE to confirm',
+                  hintText: 'DELETE',
+                ),
+              ),
+              if (errorMsg.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: isDark
+                        ? EduxColors.rose600.withOpacity(0.16)
+                        : const Color(0xFFFFF1F2),
+                    border: Border.all(
+                      color: isDark
+                          ? EduxColors.rose400.withOpacity(0.35)
+                          : const Color(0xFFFECDD3),
+                    ),
+                  ),
+                  child: Text(
+                    errorMsg,
+                    style: EduxText.body(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? const Color(0xFFFECDD3)
+                          : const Color(0xFFBE123C),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  EduxSecondaryButton(
+                    onPressed: deleting ? null : () => Navigator.of(ctx).pop(),
+                    label: 'Cancel',
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton.icon(
+                    onPressed: canConfirm
+                        ? () async {
+                            setModalState(() {
+                              deleting = true;
+                              errorMsg = '';
+                            });
+                            try {
+                              await handler(
+                                deleteUploadedResources: deleteUploadedNotes,
+                              );
+                              if (ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                              }
+                            } catch (err) {
+                              if (ctx.mounted) {
+                                setModalState(() {
+                                  errorMsg = err.toString().isNotEmpty
+                                      ? err.toString()
+                                      : 'Could not delete your account. Please try again.';
+                                  deleting = false;
+                                });
+                              }
+                            }
+                          }
+                        : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: EduxColors.rose600,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: deleting
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.delete_forever_rounded, size: 18),
+                    label: Text(
+                      deleting ? 'Deleting...' : 'Delete Permanently',
+                      style: EduxText.body(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    ).then((_) => confirmCtrl.dispose());
   }
 
   void _openEditModal() {
@@ -805,6 +1009,72 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
             );
           },
         ),
+        if (widget.onDeleteAccount != null) ...[
+          const SizedBox(height: 20),
+          GlassSurface(
+            borderRadius: 24,
+            padding: const EdgeInsets.all(20),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final wide = c.maxWidth >= 560;
+                final copy = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 18,
+                          color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Danger Zone',
+                          style: EduxText.display(
+                            fontSize: 15,
+                            color: isDark ? Colors.white : EduxColors.slate900,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Permanently delete your account, tasks, timetable, messages, posts, and cloud workspace data.',
+                      style: EduxText.body(
+                        fontSize: 12,
+                        color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                      ),
+                    ),
+                  ],
+                );
+                final btn = EduxSecondaryButton(
+                  onPressed: _openDeleteAccountModal,
+                  icon: Icons.delete_outline_rounded,
+                  label: 'Delete Account',
+                  accentColor: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                  height: 42,
+                );
+                if (wide) {
+                  return Row(
+                    children: [
+                      Expanded(child: copy),
+                      const SizedBox(width: 16),
+                      btn,
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    copy,
+                    const SizedBox(height: 12),
+                    btn,
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ],
     );
   }

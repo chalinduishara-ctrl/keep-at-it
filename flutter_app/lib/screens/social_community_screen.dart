@@ -17,6 +17,7 @@ class SocialCommunityScreen extends StatefulWidget {
   final List<SocialPost> posts;
   final List<StoryItem> stories;
   final List<PeerScholar> peers;
+  final bool isAdmin;
   final Map<String, List<PostComment>> postCommentsMap;
   final ValueChanged<String> onSelectPostComments;
   final void Function({
@@ -25,6 +26,7 @@ class SocialCommunityScreen extends StatefulWidget {
     String? imageDataUrl,
   }) onCreatePost;
   final ValueChanged<String> onDeletePost;
+  final void Function(String postId, String commentId)? onDeleteComment;
   final ValueChanged<String> onToggleLike;
   final ValueChanged<String> onToggleBookmarkPost;
   final void Function(String postId, String text) onAddComment;
@@ -34,6 +36,7 @@ class SocialCommunityScreen extends StatefulWidget {
     String accent,
   }) onCreateStory;
   final ValueChanged<String> onMarkStoryViewed;
+  final ValueChanged<String>? onDeleteStory;
   final ValueChanged<String> onToggleFollow;
   final Future<void> Function(PeerScholar peer)? onMessagePeer;
 
@@ -43,15 +46,18 @@ class SocialCommunityScreen extends StatefulWidget {
     required this.posts,
     required this.stories,
     required this.peers,
+    this.isAdmin = false,
     required this.postCommentsMap,
     required this.onSelectPostComments,
     required this.onCreatePost,
     required this.onDeletePost,
+    this.onDeleteComment,
     required this.onToggleLike,
     required this.onToggleBookmarkPost,
     required this.onAddComment,
     required this.onCreateStory,
     required this.onMarkStoryViewed,
+    this.onDeleteStory,
     required this.onToggleFollow,
     this.onMessagePeer,
   });
@@ -73,6 +79,7 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
   bool _storyPlaying = true;
   double _storyProgress = 0.0;
   Timer? _storyTimer;
+  String? _confirmDeletePostId;
 
   List<String> get _subjectTagOptions => buildOrderedSubjectNames(
         widget.profile.selectedSubjects,
@@ -158,6 +165,8 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
     _storyPlaying = true;
     _storyProgress = 0.0;
 
+    var confirmDeleteStory = false;
+
     EduxGlassDialog.show<void>(
       context,
       title: story.userName,
@@ -168,8 +177,11 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
       child: StatefulBuilder(
         builder: (ctx, setModalState) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final canDeleteStory = (story.userId == widget.profile.uid || widget.isAdmin) &&
+              !story.id.startsWith('story-') &&
+              widget.onDeleteStory != null;
           _storyTimer ??= Timer.periodic(const Duration(milliseconds: 100), (timer) {
-            if (!ctx.mounted || _activeStory == null || !_storyPlaying) return;
+            if (!ctx.mounted || _activeStory == null || !_storyPlaying || confirmDeleteStory) return;
             final next = _storyProgress + 0.02;
             if (next >= 1.0) {
               timer.cancel();
@@ -233,9 +245,74 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
                       style: IconButton.styleFrom(minimumSize: const Size(36, 36)),
                       icon: const Icon(Icons.share_rounded, size: 17),
                     ),
+                    if (canDeleteStory)
+                      IconButton(
+                        onPressed: () => setModalState(() {
+                          confirmDeleteStory = true;
+                          _storyPlaying = false;
+                        }),
+                        tooltip: 'Delete Story',
+                        style: IconButton.styleFrom(minimumSize: const Size(36, 36)),
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                          color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                        ),
+                      ),
                   ],
                 ),
               ),
+              if (canDeleteStory && confirmDeleteStory)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      color: isDark
+                          ? EduxColors.rose600.withOpacity(0.16)
+                          : const Color(0xFFFFF1F2),
+                      border: Border.all(
+                        color: isDark
+                            ? EduxColors.rose400.withOpacity(0.35)
+                            : const Color(0xFFFECDD3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Delete this 24h story?',
+                            style: EduxText.body(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isDark
+                                  ? const Color(0xFFFECDD3)
+                                  : const Color(0xFFBE123C),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            widget.onDeleteStory!(story.id);
+                            Navigator.of(ctx).pop();
+                          },
+                          child: Text(
+                            'Confirm',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setModalState(() => confirmDeleteStory = false),
+                          child: const Text('Cancel'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.fromLTRB(18, 0, 18, 20),
@@ -782,15 +859,41 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
                                   ],
                                 ),
                               ),
-                              if (isOwner && !post.id.startsWith('post-'))
-                                IconButton(
-                                  onPressed: () => widget.onDeletePost(post.id),
-                                  icon: Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 18,
-                                    color: isDark ? EduxColors.rose400 : EduxColors.rose600,
-                                  ),
-                                ),
+                              if ((isOwner || widget.isAdmin) && !post.id.startsWith('post-'))
+                                _confirmDeletePostId == post.id
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextButton(
+                                            onPressed: () {
+                                              widget.onDeletePost(post.id);
+                                              setState(() => _confirmDeletePostId = null);
+                                            },
+                                            child: Text(
+                                              'Confirm',
+                                              style: TextStyle(
+                                                color: isDark
+                                                    ? EduxColors.rose400
+                                                    : EduxColors.rose600,
+                                              ),
+                                            ),
+                                          ),
+                                          TextButton(
+                                            onPressed: () =>
+                                                setState(() => _confirmDeletePostId = null),
+                                            child: const Text('Cancel'),
+                                          ),
+                                        ],
+                                      )
+                                    : IconButton(
+                                        onPressed: () =>
+                                            setState(() => _confirmDeletePostId = post.id),
+                                        icon: Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                                        ),
+                                      ),
                             ],
                           ),
                           if (post.text.isNotEmpty) ...[
@@ -882,33 +985,53 @@ class _SocialCommunityScreenState extends State<SocialCommunityScreen> {
                                       size: ScholarAvatarSize.sm,
                                     ),
                                     const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            '${cmt.userName} · ${formatRelativeTime(cmt.createdAt)}',
-                                            style: EduxText.body(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: isDark ? EduxColors.slate200 : EduxColors.slate800,
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${cmt.userName} · ${formatRelativeTime(cmt.createdAt)}',
+                                              style: EduxText.body(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: isDark ? EduxColors.slate200 : EduxColors.slate800,
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            cmt.text,
-                                            style: EduxText.body(
-                                              fontSize: 12.5,
-                                              color: isDark ? EduxColors.slate300 : EduxColors.slate700,
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              cmt.text,
+                                              style: EduxText.body(
+                                                fontSize: 12.5,
+                                                color: isDark ? EduxColors.slate300 : EduxColors.slate700,
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
+                                      if ((cmt.userId == widget.profile.uid ||
+                                              isOwner ||
+                                              widget.isAdmin) &&
+                                          !post.id.startsWith('post-') &&
+                                          !cmt.id.startsWith('c-') &&
+                                          widget.onDeleteComment != null)
+                                        IconButton(
+                                          onPressed: () =>
+                                              widget.onDeleteComment!(post.id, cmt.id),
+                                          tooltip: 'Delete reply',
+                                          style: IconButton.styleFrom(
+                                            minimumSize: const Size(32, 32),
+                                            padding: const EdgeInsets.all(4),
+                                          ),
+                                          icon: Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 15,
+                                            color: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              }),
                             const SizedBox(height: 4),
                             Row(
                               children: [

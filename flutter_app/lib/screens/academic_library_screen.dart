@@ -23,6 +23,7 @@ class AcademicLibraryScreen extends StatefulWidget {
   final List<StudyBookmark> bookmarks;
   final String currentUserId;
   final String currentUserName;
+  final bool isAdmin;
   final ValueChanged<StudyResource> onAddResource;
   final ValueChanged<String> onDeleteResource;
   final ValueChanged<StudyBookmark> onAddBookmark;
@@ -38,6 +39,7 @@ class AcademicLibraryScreen extends StatefulWidget {
     required this.bookmarks,
     required this.currentUserId,
     required this.currentUserName,
+    this.isAdmin = false,
     required this.onAddResource,
     required this.onDeleteResource,
     required this.onAddBookmark,
@@ -373,7 +375,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                         title: cleanTitle,
                         summary: cleanSummary,
                         content: cleanContent,
-                        uploadedBy: widget.currentUserName,
+                        uploadedBy: 'Do at it Community',
                         ownerId: widget.currentUserId,
                         createdAt: DateTime.now().toIso8601String(),
                         fileType: fileType,
@@ -449,7 +451,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Contributed by ${res.uploadedBy}${res.fileName != null ? ' · Attachment: ${res.fileName}' : ''}',
+                'Open Access Study Library${res.fileName != null ? ' · Attachment: ${res.fileName}' : ''}',
                 style: EduxText.body(
                   fontSize: 11.5,
                   color: isDark ? EduxColors.slate400 : EduxColors.slate500,
@@ -545,7 +547,6 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
               return item.title.toLowerCase().contains(q) ||
                   item.subjectName.toLowerCase().contains(q) ||
                   item.summary.toLowerCase().contains(q) ||
-                  item.uploadedBy.toLowerCase().contains(q) ||
                   item.fileType.toLowerCase().contains(q) ||
                   gradeTermLabel.contains(q);
             }
@@ -1433,7 +1434,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                'Shared by ${item.uploadedBy}',
+                                'Open Study Library',
                                 overflow: TextOverflow.ellipsis,
                                 style: EduxText.body(
                                   fontSize: 12,
@@ -1444,7 +1445,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (isOwner && !item.id.startsWith('res-'))
+                                if ((isOwner || widget.isAdmin) && !item.id.startsWith('res-'))
                                   _confirmDeleteId == item.id
                                       ? Row(
                                           children: [

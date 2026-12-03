@@ -7,6 +7,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -19,6 +20,7 @@ import {
   where,
   writeBatch,
   type Unsubscribe,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { INITIAL_WORKSPACE_STATE } from '../data/seedData';
 import type {
@@ -61,6 +63,7 @@ import {
   decryptForUser,
   encryptForChat,
   encryptForUser,
+  extractResourceAttachmentKey,
 } from './cryptoVault';
 
 async function encryptTimetableMap(
@@ -821,6 +824,35 @@ export function subscribeGroups(
   );
 }
 
+export function subscribeAllGroupsForAdmin(
+  onChange: (groups: StudyGroup[]) => void
+): Unsubscribe {
+  const path = 'groups';
+  const q = query(collection(db, path), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const groups: StudyGroup[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          displayId: d.displayId ?? docSnap.id,
+          name: d.name ?? 'Study Group',
+          subject: d.subject ?? 'General',
+          ownerId: d.ownerId ?? '',
+          admins: Array.isArray(d.admins) ? d.admins : [],
+          members: Array.isArray(d.members) ? d.members : [],
+          messages: [],
+          createdAt: toIsoString(d.createdAt),
+        };
+      });
+      groups.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onChange(groups);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
 export function subscribeGroupMessages(
   groupId: string,
   onChange: (messages: ChatMessage[]) => void
@@ -969,7 +1001,7 @@ export async function createResourceInDb(
     title: sanitizeBoundedText(resource.title, BLUEPRINT_LIMITS.maxResourceTitleLength),
     summary: sanitizeBoundedText(resource.summary, BLUEPRINT_LIMITS.maxResourceSummaryLength),
     content: sanitizeBoundedText(resource.content, BLUEPRINT_LIMITS.maxResourceContentLength),
-    uploadedBy: sanitizeBoundedText(resource.uploadedBy, BLUEPRINT_LIMITS.maxDisplayNameLength),
+    uploadedBy: 'Do at it Community',
     ownerId: uid,
     fileType: resource.fileType,
     createdAt: serverTimestamp(),
@@ -1231,7 +1263,24 @@ export async function togglePostBookmarkInDb(
 export async function deletePostInDb(postId: string): Promise<void> {
   const path = `posts/${postId}`;
   try {
+    const commentsSnap = await getDocs(
+      query(collection(db, 'posts', postId, 'comments'), where('createdAt', '>=', COMMUNITY_EPOCH))
+    );
+    await commitOpsInChunks(
+      commentsSnap.docs.map((cDoc) => (batch) => {
+        batch.delete(cDoc.ref);
+      })
+    );
     await deleteDoc(doc(db, 'posts', postId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteCommentInDb(postId: string, commentId: string): Promise<void> {
+  const path = `posts/${postId}/comments/${commentId}`;
+  try {
+    await deleteDoc(doc(db, 'posts', postId, 'comments', commentId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -1288,6 +1337,15 @@ export async function markStoryViewedInDb(storyId: string, uid: string): Promise
     });
   } catch {
     // Non-critical if already viewed or removed
+  }
+}
+
+export async function deleteStoryInDb(storyId: string): Promise<void> {
+  const path = `stories/${storyId}`;
+  try {
+    await deleteDoc(doc(db, 'stories', storyId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -1515,5 +1573,221 @@ export async function sendGroupMessageInDb(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+type BatchOp = (batch: WriteBatch) => void;
+
+async function commitOpsInChunks(ops: BatchOp[], chunkSize = 400): Promise<void> {
+  for (let i = 0; i < ops.length; i += chunkSize) {
+    const chunk = ops.slice(i, i + chunkSize);
+    if (chunk.length === 0) continue;
+    const batch = writeBatch(db);
+    chunk.forEach((op) => op(batch));
+    await batch.commit();
+  }
+}
+
+export async function deleteDirectMessageInDb(chatId: string, messageId: string): Promise<void> {
+  const path = `chats/${chatId}/messages/${messageId}`;
+  try {
+    await deleteDoc(doc(db, 'chats', chatId, 'messages', messageId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteDirectChatInDb(chatId: string): Promise<void> {
+  const path = `chats/${chatId}`;
+  try {
+    const msgsSnap = await getDocs(collection(db, 'chats', chatId, 'messages'));
+    await commitOpsInChunks(
+      msgsSnap.docs.map((mDoc) => (batch) => {
+        batch.delete(mDoc.ref);
+      })
+    );
+    await deleteDoc(doc(db, 'chats', chatId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteGroupMessageInDb(groupId: string, messageId: string): Promise<void> {
+  const path = `groups/${groupId}/messages/${messageId}`;
+  try {
+    await deleteDoc(doc(db, 'groups', groupId, 'messages', messageId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteGroupInDb(groupId: string): Promise<void> {
+  const path = `groups/${groupId}`;
+  try {
+    const msgsSnap = await getDocs(collection(db, 'groups', groupId, 'messages'));
+    await commitOpsInChunks(
+      msgsSnap.docs.map((mDoc) => (batch) => {
+        batch.delete(mDoc.ref);
+      })
+    );
+    await deleteDoc(doc(db, 'groups', groupId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+async function cascadeDeleteUserFirestoreData(
+  targetUid: string,
+  options: {
+    deleteUploadedResources: boolean;
+    onDeleteR2File?: (fileKey: string) => Promise<void>;
+  }
+): Promise<void> {
+  if (!isValidBlueprintId(targetUid)) {
+    throw new Error('Invalid user identifier.');
+  }
+
+  const subcollectionOps: BatchOp[] = [];
+  const rootOps: BatchOp[] = [];
+  const r2KeysToDelete: string[] = [];
+
+  const [tasksSnap, postsSnap, storiesSnap, chatsSnap, groupsSnap, resourcesSnap] = await Promise.all([
+    getDocs(query(collection(db, 'tasks'), where('uid', '==', targetUid))),
+    getDocs(query(collection(db, 'posts'), where('createdAt', '>=', COMMUNITY_EPOCH))),
+    getDocs(query(collection(db, 'stories'), where('createdAt', '>=', COMMUNITY_EPOCH))),
+    getDocs(query(collection(db, 'chats'), where('participants', 'array-contains', targetUid))),
+    getDocs(query(collection(db, 'groups'), where('memberIds', 'array-contains', targetUid))),
+    getDocs(query(collection(db, 'resources'), where('level', 'in', ['ol', 'al']))),
+  ]);
+
+  tasksSnap.docs.forEach((d) => {
+    rootOps.push((batch) => batch.delete(d.ref));
+  });
+
+  const userPosts = postsSnap.docs.filter((d) => d.data().userId === targetUid);
+  await Promise.all(
+    userPosts.map(async (pDoc) => {
+      const commentsSnap = await getDocs(
+        query(collection(db, 'posts', pDoc.id, 'comments'), where('createdAt', '>=', COMMUNITY_EPOCH))
+      );
+      commentsSnap.docs.forEach((cDoc) => {
+        subcollectionOps.push((batch) => batch.delete(cDoc.ref));
+      });
+      rootOps.push((batch) => batch.delete(pDoc.ref));
+    })
+  );
+
+  storiesSnap.docs
+    .filter((d) => d.data().userId === targetUid)
+    .forEach((d) => {
+      rootOps.push((batch) => batch.delete(d.ref));
+    });
+
+  await Promise.all(
+    chatsSnap.docs.map(async (cDoc) => {
+      const msgsSnap = await getDocs(collection(db, 'chats', cDoc.id, 'messages'));
+      msgsSnap.docs.forEach((mDoc) => {
+        subcollectionOps.push((batch) => batch.delete(mDoc.ref));
+      });
+      rootOps.push((batch) => batch.delete(cDoc.ref));
+    })
+  );
+
+  await Promise.all(
+    groupsSnap.docs.map(async (gDoc) => {
+      const d = gDoc.data();
+      if (d.ownerId === targetUid) {
+        const msgsSnap = await getDocs(collection(db, 'groups', gDoc.id, 'messages'));
+        msgsSnap.docs.forEach((mDoc) => {
+          subcollectionOps.push((batch) => batch.delete(mDoc.ref));
+        });
+        rootOps.push((batch) => batch.delete(gDoc.ref));
+      } else {
+        const existingMemberIds: string[] = Array.isArray(d.memberIds) ? d.memberIds : [];
+        const existingAdmins: string[] = Array.isArray(d.admins) ? d.admins : [];
+        const existingMembers: Array<Record<string, unknown>> = Array.isArray(d.members) ? d.members : [];
+        const nextMemberIds = existingMemberIds.filter((id) => id !== targetUid);
+        const nextAdmins = existingAdmins.filter((id) => id !== targetUid);
+        const nextMembers = existingMembers.filter((m) => m?.uid !== targetUid);
+        if (
+          nextMemberIds.length === existingMemberIds.length - 1 &&
+          nextMembers.length === existingMembers.length - 1 &&
+          nextMemberIds.length >= 1
+        ) {
+          rootOps.push((batch) =>
+            batch.update(gDoc.ref, {
+              memberIds: nextMemberIds,
+              admins: nextAdmins.length > 0 ? nextAdmins : [d.ownerId],
+              members: nextMembers,
+              updatedAt: serverTimestamp(),
+            })
+          );
+        }
+      }
+    })
+  );
+
+  resourcesSnap.docs
+    .filter((d) => d.data().ownerId === targetUid)
+    .forEach((rDoc) => {
+      const d = rDoc.data();
+      if (options.deleteUploadedResources) {
+        const fileKey = extractResourceAttachmentKey(typeof d.content === 'string' ? d.content : '');
+        if (fileKey) r2KeysToDelete.push(fileKey);
+        rootOps.push((batch) => batch.delete(rDoc.ref));
+      } else {
+        rootOps.push((batch) =>
+          batch.update(rDoc.ref, {
+            ownerId: 'community',
+            uploadedBy: 'Do at it Community',
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+    });
+
+  if (options.onDeleteR2File && r2KeysToDelete.length > 0) {
+    await Promise.all(
+      r2KeysToDelete.map((key) => options.onDeleteR2File!(key).catch(() => undefined))
+    );
+  }
+
+  // Phase 1: Delete subcollections first while parent docs still exist for security rules `get(...)`
+  await commitOpsInChunks(subcollectionOps);
+
+  // Phase 2: Delete parent documents + user profile docs
+  rootOps.push((batch) => batch.delete(doc(db, 'publicProfiles', targetUid)));
+  rootOps.push((batch) => batch.delete(doc(db, 'users', targetUid)));
+  await commitOpsInChunks(rootOps);
+}
+
+export async function adminDeleteScholarDataInDb(
+  targetUid: string,
+  options?: {
+    deleteUploadedResources?: boolean;
+    onDeleteR2File?: (fileKey: string) => Promise<void>;
+  }
+): Promise<void> {
+  try {
+    await cascadeDeleteUserFirestoreData(targetUid, {
+      deleteUploadedResources: options?.deleteUploadedResources ?? false,
+      onDeleteR2File: options?.onDeleteR2File,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${targetUid}`);
+  }
+}
+
+export async function deleteOwnAccountDataInDb(
+  uid: string,
+  options: {
+    deleteUploadedResources: boolean;
+    onDeleteR2File?: (fileKey: string) => Promise<void>;
+  }
+): Promise<void> {
+  try {
+    await cascadeDeleteUserFirestoreData(uid, options);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
 }

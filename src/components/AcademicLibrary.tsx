@@ -48,7 +48,8 @@ interface AcademicLibraryProps {
   resources: StudyResource[];
   bookmarks?: StudyBookmark[];
   currentUserId: string;
-  currentUserName: string;
+  currentUserName?: string;
+  isAdmin?: boolean;
   onAddResource: (resource: StudyResource) => void | Promise<void>;
   onDeleteResource: (id: string) => void;
   onAddBookmark?: (bookmark: StudyBookmark) => void;
@@ -63,7 +64,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   resources,
   bookmarks = [],
   currentUserId,
-  currentUserName,
+  isAdmin = false,
   onAddResource,
   onDeleteResource,
   onAddBookmark,
@@ -200,7 +201,6 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
           item.title.toLowerCase().includes(trimmedQuery) ||
           item.subjectName.toLowerCase().includes(trimmedQuery) ||
           item.summary.toLowerCase().includes(trimmedQuery) ||
-          item.uploadedBy.toLowerCase().includes(trimmedQuery) ||
           item.fileType.toLowerCase().includes(trimmedQuery) ||
           gradeTermLabel.includes(trimmedQuery)
         );
@@ -331,7 +331,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         title: cleanTitle,
         summary: cleanSummary,
         content: cleanContent,
-        uploadedBy: currentUserName,
+        uploadedBy: 'Do at it Community',
         ownerId: currentUserId,
         createdAt: new Date().toISOString(),
         fileType: uploadFileType,
@@ -994,10 +994,10 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
 
                         <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 flex items-center justify-between gap-3">
                           <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                            Shared by {item.uploadedBy}
+                            Open Study Library
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
-                            {isOwner && !item.id.startsWith('res-') && (
+                            {(isOwner || isAdmin) && !item.id.startsWith('res-') && (
                               confirmDeleteId === item.id ? (
                                 <div className="inline-flex items-center gap-1.5">
                                   <button
@@ -1171,7 +1171,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 {stripResourceAttachmentMarker(viewingResource.content)}
               </pre>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Contributed by {viewingResource.uploadedBy}
+                Open Access Study Library
                 {viewingResource.fileName ? ` · Attachment: ${viewingResource.fileName}` : ''}
               </p>
             </div>

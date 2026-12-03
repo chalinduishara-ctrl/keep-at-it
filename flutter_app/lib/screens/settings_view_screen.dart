@@ -22,12 +22,14 @@ class SettingsViewScreen extends StatefulWidget {
   final AppSettings settings;
   final ValueChanged<AppSettings> onUpdateSettings;
   final VoidCallback onResetSettings;
+  final Future<void> Function({required bool deleteUploadedResources})? onDeleteAccount;
 
   const SettingsViewScreen({
     super.key,
     required this.settings,
     required this.onUpdateSettings,
     required this.onResetSettings,
+    this.onDeleteAccount,
   });
 
   @override
@@ -42,6 +44,208 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
     Future.delayed(const Duration(milliseconds: 1500), () {
       if (mounted) setState(() => _savedToast = false);
     });
+  }
+
+  void _openDeleteAccountModal() {
+    final handler = widget.onDeleteAccount;
+    if (handler == null) return;
+    final confirmCtrl = TextEditingController();
+    var deleteUploadedNotes = false;
+    var deleting = false;
+    var errorMsg = '';
+
+    EduxGlassDialog.show<void>(
+      context,
+      title: 'Delete Account Permanently',
+      subtitle: 'This action cannot be undone',
+      icon: Icons.warning_amber_rounded,
+      maxWidth: 460,
+      child: StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final canConfirm =
+              !deleting && confirmCtrl.text.trim().toUpperCase() == 'DELETE';
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Deleting your account permanently removes your scholar profile, tasks, timetable, study links, community posts, stories, and direct messages.',
+                style: EduxText.body(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: isDark ? EduxColors.slate300 : EduxColors.slate700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: deleting
+                    ? null
+                    : () => setModalState(
+                          () => deleteUploadedNotes = !deleteUploadedNotes,
+                        ),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: isDark
+                        ? EduxColors.slate950.withOpacity(0.6)
+                        : EduxColors.sky50.withOpacity(0.9),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withOpacity(0.10)
+                          : EduxColors.sky200,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Checkbox(
+                        value: deleteUploadedNotes,
+                        onChanged: deleting
+                            ? null
+                            : (v) => setModalState(
+                                  () => deleteUploadedNotes = v == true,
+                                ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Also delete my uploaded notes & past papers',
+                              style: EduxText.body(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : EduxColors.slate900,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Leave unchecked to keep your notes available anonymously for other students.',
+                              style: EduxText.body(
+                                fontSize: 11.5,
+                                color: isDark
+                                    ? EduxColors.slate400
+                                    : EduxColors.slate500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: confirmCtrl,
+                enabled: !deleting,
+                onChanged: (_) => setModalState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Type DELETE to confirm',
+                  hintText: 'DELETE',
+                ),
+              ),
+              if (errorMsg.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: isDark
+                        ? EduxColors.rose600.withOpacity(0.16)
+                        : const Color(0xFFFFF1F2),
+                    border: Border.all(
+                      color: isDark
+                          ? EduxColors.rose400.withOpacity(0.35)
+                          : const Color(0xFFFECDD3),
+                    ),
+                  ),
+                  child: Text(
+                    errorMsg,
+                    style: EduxText.body(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? const Color(0xFFFECDD3)
+                          : const Color(0xFFBE123C),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  EduxSecondaryButton(
+                    onPressed: deleting ? null : () => Navigator.of(ctx).pop(),
+                    label: 'Cancel',
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton.icon(
+                    onPressed: canConfirm
+                        ? () async {
+                            setModalState(() {
+                              deleting = true;
+                              errorMsg = '';
+                            });
+                            try {
+                              await handler(
+                                deleteUploadedResources: deleteUploadedNotes,
+                              );
+                              if (ctx.mounted) {
+                                Navigator.of(ctx).pop();
+                              }
+                            } catch (err) {
+                              if (ctx.mounted) {
+                                setModalState(() {
+                                  errorMsg = err.toString().isNotEmpty
+                                      ? err.toString()
+                                      : 'Could not delete your account. Please try again.';
+                                  deleting = false;
+                                });
+                              }
+                            }
+                          }
+                        : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: EduxColors.rose600,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: deleting
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.delete_forever_rounded, size: 18),
+                    label: Text(
+                      deleting ? 'Deleting...' : 'Delete Permanently',
+                      style: EduxText.body(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    ).then((_) => confirmCtrl.dispose());
   }
 
   @override
@@ -350,16 +554,30 @@ class _SettingsViewScreenState extends State<SettingsViewScreen> {
               ),
 
               const SizedBox(height: 18),
-              Align(
-                alignment: Alignment.centerRight,
-                child: EduxSecondaryButton(
-                  onPressed: () {
-                    widget.onResetSettings();
-                    _flashSaved();
-                  },
-                  icon: Icons.restart_alt_rounded,
-                  label: 'Restore Default Preferences',
-                ),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  if (widget.onDeleteAccount != null)
+                    EduxSecondaryButton(
+                      onPressed: _openDeleteAccountModal,
+                      icon: Icons.delete_outline_rounded,
+                      label: 'Delete My Account',
+                      accentColor: isDark ? EduxColors.rose400 : EduxColors.rose600,
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  EduxSecondaryButton(
+                    onPressed: () {
+                      widget.onResetSettings();
+                      _flashSaved();
+                    },
+                    icon: Icons.restart_alt_rounded,
+                    label: 'Restore Default Preferences',
+                  ),
+                ],
               ),
             ],
           ),

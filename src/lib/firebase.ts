@@ -1,8 +1,10 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   browserLocalPersistence,
+  deleteUser,
   getAuth,
   GoogleAuthProvider,
+  reauthenticateWithPopup,
   setPersistence,
   signInWithPopup,
   signOut,
@@ -120,6 +122,33 @@ export async function signInWithGoogle(): Promise<User> {
 
 export async function signOutFirebase(): Promise<void> {
   await signOut(auth);
+}
+
+export function isRecentLoginFresh(user: User, maxAgeMs = 4 * 60 * 1000): boolean {
+  const lastSignIn = user.metadata.lastSignInTime;
+  if (!lastSignIn) return false;
+  const parsedMs = Date.parse(lastSignIn);
+  if (Number.isNaN(parsedMs)) return false;
+  return Date.now() - parsedMs <= maxAgeMs;
+}
+
+export async function reauthenticateWithGoogle(user: User): Promise<User> {
+  const result = await reauthenticateWithPopup(user, googleProvider);
+  return result.user;
+}
+
+export async function deleteCurrentAuthUserWithReauth(user: User): Promise<void> {
+  try {
+    await deleteUser(user);
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/requires-recent-login') {
+      const refreshed = await reauthenticateWithGoogle(user);
+      await deleteUser(refreshed);
+      return;
+    }
+    throw err;
+  }
 }
 
 export function getFirebaseProjectInfo() {

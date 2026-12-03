@@ -39,6 +39,8 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
   List<PeerScholar> _peers = const [];
   List<ChatThread> _chats = const [];
   List<StudyGroup> _groups = const [];
+  List<StudyGroup> _adminGroups = const [];
+  bool _isDeletingAccount = false;
 
   String? _activeChatId;
   String? _pendingChatId;
@@ -88,6 +90,7 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
   List<PeerScholar> get peers =>
       resolveEffectivePeers(_peers, nowMs: _presenceNowMs);
   List<StudyGroup> get groups => _groups;
+  List<StudyGroup> get adminGroups => _adminGroups;
   List<ChatMessage> get activeChatMessages => _activeChatMessages;
   List<ChatMessage> get activeGroupMessages => _activeGroupMessages;
   Map<String, List<PostComment>> get postCommentsMap => _postCommentsMap;
@@ -169,7 +172,7 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _syncPresence({bool force = false, bool? explicitOnline}) {
     final uid = _authUser?.uid;
-    if (uid == null || !_workspaceSynced) return;
+    if (uid == null || !_workspaceSynced || _isDeletingAccount) return;
     final targetOnline = explicitOnline ?? _canBroadcastOnline();
     if (!force && _lastSentOnline == targetOnline) return;
     _lastSentOnline = targetOnline;
@@ -217,6 +220,7 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
       _peers = const [];
       _chats = const [];
       _groups = const [];
+      _adminGroups = const [];
       _expandedPostIds.clear();
       _postCommentsMap.clear();
       _activeChatId = null;
@@ -342,6 +346,14 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
           },
           onError: (err) => _showCleanError(err, 'Unable to load study groups.'),
         ),
+        if (isAdminEmail(user.email))
+          EduxFirestoreService.subscribeAllGroupsForAdmin().listen(
+            (list) {
+              _adminGroups = list;
+              notifyListeners();
+            },
+            onError: (_) {},
+          ),
       ]);
     } catch (err) {
       _workspaceSynced = false;
@@ -374,6 +386,7 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _showCleanError(Object err, String fallback) {
+    if (_isDeletingAccount) return;
     final raw = err.toString();
     if (raw.toLowerCase().contains('permission-denied') ||
         raw.toLowerCase().contains('missing or insufficient permissions')) {
@@ -425,6 +438,36 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
     await _auth.signInWithCredential(credential);
   }
 
+  bool _isRecentLoginFresh(User user) {
+    final lastSignIn = user.metadata.lastSignInTime;
+    if (lastSignIn == null) return false;
+    return DateTime.now().difference(lastSignIn).inMilliseconds < 4 * 60 * 1000;
+  }
+
+  Future<User> _reauthenticateWithGoogle(User user) async {
+    if (kIsWeb) {
+      final provider = GoogleAuthProvider()
+        ..setCustomParameters({'prompt': 'select_account'});
+      final cred = await user.reauthenticateWithPopup(provider);
+      return cred.user ?? _auth.currentUser ?? user;
+    }
+
+    final googleUser = await _googleSignIn.signIn();
+    if (googleUser == null) {
+      throw FirebaseAuthException(
+        code: 'popup-closed-by-user',
+        message: 'Verification was cancelled before completing.',
+      );
+    }
+    final googleAuth = await googleUser.authentication;
+    final credential = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+    final result = await user.reauthenticateWithCredential(credential);
+    return result.user ?? _auth.currentUser ?? user;
+  }
+
   Future<void> signOut() async {
     _stopPresenceTimers();
     _lastSentOnline = false;
@@ -438,6 +481,68 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
     await _auth.signOut();
     _activeTab = NavTab.edux;
     notifyListeners();
+  }
+
+  Future<void> deleteMyAccount({required bool deleteUploadedResources}) async {
+    var user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('You must be signed in to delete your account.');
+    }
+
+    if (!_isRecentLoginFresh(user)) {
+      user = await _reauthenticateWithGoogle(user);
+    }
+
+    _isDeletingAccount = true;
+    _actionError = null;
+    _stopPresenceTimers();
+    _lastSentOnline = false;
+    _cancelWorkspaceSubs();
+    notifyListeners();
+
+    try {
+      await EduxFirestoreService.deleteOwnAccountDataInDb(
+        user.uid,
+        deleteUploadedResources: deleteUploadedResources,
+        onDeleteR2File: EduxApiClient.deleteResourceFile,
+      );
+
+      try {
+        await user.delete();
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'requires-recent-login') {
+          final refreshedUser = await _reauthenticateWithGoogle(user);
+          await refreshedUser.delete();
+        } else {
+          rethrow;
+        }
+      }
+
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+
+      _authUser = null;
+      _workspaceReady = false;
+      _workspaceSynced = false;
+      _tasks = const [];
+      _liveResources = const [];
+      _posts = const [];
+      _stories = const [];
+      _peers = const [];
+      _chats = const [];
+      _groups = const [];
+      _adminGroups = const [];
+      _expandedPostIds.clear();
+      _postCommentsMap.clear();
+      _activeChatId = null;
+      _pendingChatId = null;
+      _activeGroupId = null;
+      _activeTab = NavTab.edux;
+      notifyListeners();
+    } finally {
+      _isDeletingAccount = false;
+    }
   }
 
   void toggleTheme() {
@@ -605,7 +710,16 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
 
   void deleteResource(String id) {
     if (id.startsWith('res-')) return;
-    unawaited(_runDbAction(() => EduxFirestoreService.deleteResourceInDb(id)));
+    final existing = _liveResources.where((r) => r.id == id).firstOrNull;
+    final fileKey = existing != null
+        ? EduxFirestoreService.extractResourceAttachmentKey(existing.content)
+        : null;
+    unawaited(_runDbAction(() async {
+      if (fileKey != null && fileKey.isNotEmpty) {
+        await EduxApiClient.deleteResourceFile(fileKey).catchError((_) {});
+      }
+      await EduxFirestoreService.deleteResourceInDb(id);
+    }));
   }
 
   void addBookmark(StudyBookmark bm) {
@@ -716,6 +830,13 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
         )));
   }
 
+  void deleteComment(String postId, String commentId) {
+    if (postId.startsWith('post-') || commentId.startsWith('c-')) return;
+    unawaited(
+      _runDbAction(() => EduxFirestoreService.deleteCommentInDb(postId, commentId)),
+    );
+  }
+
   void createStory({
     required String title,
     required String caption,
@@ -736,6 +857,11 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
     final user = _authUser;
     if (user == null) return;
     unawaited(EduxFirestoreService.markStoryViewedInDb(storyId, user.uid));
+  }
+
+  void deleteStory(String storyId) {
+    if (storyId.startsWith('story-')) return;
+    unawaited(_runDbAction(() => EduxFirestoreService.deleteStoryInDb(storyId)));
   }
 
   void toggleFollow(String peerId) {
@@ -806,6 +932,53 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
           group,
           memberUid,
         )));
+  }
+
+  void deleteGroup(String groupId) {
+    if (groupId.startsWith('grp-')) return;
+    unawaited(_runDbAction(() async {
+      await EduxFirestoreService.deleteGroupInDb(groupId);
+      if (_activeGroupId == groupId) {
+        selectGroup(null);
+      }
+    }));
+  }
+
+  void deleteDirectChat(String chatId) {
+    if (chatId.startsWith('chat-')) return;
+    unawaited(_runDbAction(() async {
+      await EduxFirestoreService.deleteDirectChatInDb(chatId);
+      if (_activeChatId == chatId) {
+        selectChat(null);
+      }
+    }));
+  }
+
+  void deleteMessage({
+    required bool isGroup,
+    required String parentId,
+    required String messageId,
+  }) {
+    if (parentId.startsWith('chat-') ||
+        parentId.startsWith('grp-') ||
+        messageId == 'preview') {
+      return;
+    }
+    unawaited(_runDbAction(() => isGroup
+        ? EduxFirestoreService.deleteGroupMessageInDb(parentId, messageId)
+        : EduxFirestoreService.deleteDirectMessageInDb(parentId, messageId)));
+  }
+
+  Future<void> adminDeleteScholarData(String targetUid) async {
+    if (!isAdmin) return;
+    await _runDbAction(
+      () => EduxFirestoreService.adminDeleteScholarDataInDb(
+        targetUid,
+        deleteUploadedResources: false,
+        onDeleteR2File: EduxApiClient.deleteResourceFile,
+      ),
+      fallbackMsg: 'Could not delete scholar records.',
+    );
   }
 
   // Profile & Settings

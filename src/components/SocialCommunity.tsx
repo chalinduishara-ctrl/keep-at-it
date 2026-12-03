@@ -21,6 +21,7 @@ import { ScholarAvatar } from './ScholarAvatar';
 
 interface SocialCommunityProps {
   profile: UserProfile;
+  isAdmin?: boolean;
   posts: SocialPost[];
   stories: StoryItem[];
   peers: PeerScholar[];
@@ -28,10 +29,12 @@ interface SocialCommunityProps {
   onSelectPostComments?: (postId: string) => void;
   onCreatePost: (post: SocialPost) => void;
   onDeletePost?: (postId: string) => void;
+  onDeleteComment?: (postId: string, commentId: string) => void;
   onToggleLike: (postId: string) => void;
   onToggleBookmarkPost: (postId: string) => void;
   onAddComment: (postId: string, text: string) => void;
   onCreateStory: (story: StoryItem) => void;
+  onDeleteStory?: (storyId: string) => void;
   onMarkStoryViewed?: (storyId: string) => void;
   onToggleFollow: (peerId: string) => void;
   onMessagePeer?: (peer: PeerScholar) => void;
@@ -49,6 +52,7 @@ function formatRelativeTime(iso: string): string {
 
 export const SocialCommunity: React.FC<SocialCommunityProps> = ({
   profile,
+  isAdmin = false,
   posts,
   stories,
   peers,
@@ -56,10 +60,12 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
   onSelectPostComments,
   onCreatePost,
   onDeletePost,
+  onDeleteComment,
   onToggleLike,
   onToggleBookmarkPost,
   onAddComment,
   onCreateStory,
+  onDeleteStory,
   onMarkStoryViewed,
   onToggleFollow,
   onMessagePeer,
@@ -103,6 +109,8 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
   const [storyTitle, setStoryTitle] = useState('');
   const [storyCaption, setStoryCaption] = useState('');
   const [selectedPeer, setSelectedPeer] = useState<PeerScholar | null>(null);
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
+  const [confirmDeleteStoryId, setConfirmDeleteStoryId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState('');
 
   useEffect(() => {
@@ -396,15 +404,37 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
                         </p>
                       </div>
                     </div>
-                    {isPostOwner && onDeletePost && !post.id.startsWith('post-') && (
-                      <button
-                        type="button"
-                        onClick={() => onDeletePost(post.id)}
-                        aria-label="Delete post"
-                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    {(isPostOwner || isAdmin) && onDeletePost && !post.id.startsWith('post-') && (
+                      confirmDeletePostId === post.id ? (
+                        <div className="inline-flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeletePost(post.id);
+                              setConfirmDeletePostId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePostId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeletePostId(post.id)}
+                          aria-label="Delete post"
+                          className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )
                     )}
                   </div>
 
@@ -464,20 +494,37 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
 
                   {commentsOpen && (
                     <div className="pt-3 border-t border-slate-200/60 dark:border-slate-700/60 space-y-3">
-                      {activeComments.map((c) => (
-                        <div key={c.id} className="flex items-start gap-2.5 bg-white/70 dark:bg-slate-900/60 rounded-xl p-3 border border-slate-200/60 dark:border-slate-700/60">
-                          <ScholarAvatar name={c.userName} photoURL={getAvatarPhoto(c.userId)} size="sm" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                              {c.userName}{' '}
-                              <span className="font-normal text-slate-400 dark:text-slate-500 ml-1">
-                                {formatRelativeTime(c.createdAt)}
-                              </span>
-                            </p>
-                            <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">{c.text}</p>
+                      {activeComments.map((c) => {
+                        const canDeleteComment =
+                          (c.userId === profile.uid || isPostOwner || isAdmin) &&
+                          Boolean(onDeleteComment) &&
+                          !post.id.startsWith('post-') &&
+                          !c.id.startsWith('c-');
+                        return (
+                          <div key={c.id} className="flex items-start gap-2.5 bg-white/70 dark:bg-slate-900/60 rounded-xl p-3 border border-slate-200/60 dark:border-slate-700/60">
+                            <ScholarAvatar name={c.userName} photoURL={getAvatarPhoto(c.userId)} size="sm" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                                {c.userName}{' '}
+                                <span className="font-normal text-slate-400 dark:text-slate-500 ml-1">
+                                  {formatRelativeTime(c.createdAt)}
+                                </span>
+                              </p>
+                              <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">{c.text}</p>
+                            </div>
+                            {canDeleteComment && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteComment?.(post.id, c.id)}
+                                aria-label="Delete comment"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
 
                       <form
                         onSubmit={(e) => {
@@ -610,9 +657,51 @@ export const SocialCommunity: React.FC<SocialCommunityProps> = ({
                   >
                     <Share2 className="w-4 h-4" />
                   </button>
+                  {(activeStory.userId === profile.uid || isAdmin) &&
+                    onDeleteStory &&
+                    !activeStory.id.startsWith('story-') && (
+                      confirmDeleteStoryId === activeStory.id ? (
+                        <div className="inline-flex items-center gap-1 mr-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteStory(activeStory.id);
+                              setConfirmDeleteStoryId(null);
+                              setActiveStory(null);
+                              showToast('Story deleted.');
+                            }}
+                            className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteStoryId(null)}
+                            className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStoryPlaying(false);
+                            setConfirmDeleteStoryId(activeStory.id);
+                          }}
+                          aria-label="Delete story"
+                          className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )
+                    )}
                   <button
                     type="button"
-                    onClick={() => setActiveStory(null)}
+                    onClick={() => {
+                      setConfirmDeleteStoryId(null);
+                      setActiveStory(null);
+                    }}
                     aria-label="Close story viewer"
                     className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >

@@ -18,6 +18,7 @@ import {
   Send,
   Settings as SettingsIcon,
   Shield,
+  Trash2,
   UserPlus,
   Users,
   Video,
@@ -37,6 +38,7 @@ import { ScholarAvatar } from './ScholarAvatar';
 
 interface MessagesHubProps {
   profile: UserProfile;
+  isAdmin?: boolean;
   peers: PeerScholar[];
   chats: ChatThread[];
   groups: StudyGroup[];
@@ -51,6 +53,9 @@ interface MessagesHubProps {
   onJoinGroupByCode: (code: string) => boolean | Promise<boolean>;
   onUpdateGroupName: (groupId: string, name: string) => void;
   onToggleGroupAdmin: (groupId: string, memberUid: string) => void;
+  onDeleteGroup?: (groupId: string) => void;
+  onDeleteDirectChat?: (chatId: string) => void;
+  onDeleteMessage?: (kind: 'direct' | 'group', parentId: string, messageId: string) => void;
   onUpdateLocation?: (
     location: { approxLat?: number; approxLng?: number; locationLabel?: string } | null
   ) => void;
@@ -82,6 +87,7 @@ function formatChatListTime(iso?: string): string {
 
 export const MessagesHub: React.FC<MessagesHubProps> = ({
   profile,
+  isAdmin = false,
   peers,
   chats,
   groups,
@@ -96,6 +102,9 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
   onJoinGroupByCode,
   onUpdateGroupName,
   onToggleGroupAdmin,
+  onDeleteGroup,
+  onDeleteDirectChat,
+  onDeleteMessage,
   onUpdateLocation,
   onToggleFollow,
   initialSelectedChatId,
@@ -112,7 +121,7 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
   const [locatingGps, setLocatingGps] = useState(false);
   const [locationNotice, setLocationNotice] = useState('');
 
-  // Group join/create/settings state
+  // Group join/create/settings & delete confirmation state
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState('');
   const [draft, setDraft] = useState('');
@@ -121,6 +130,8 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
   const [newGroupSubject, setNewGroupSubject] = useState('Physics');
   const [showGroupSettings, setShowGroupSettings] = useState(false);
   const [groupNameInput, setGroupNameInput] = useState('');
+  const [confirmDeleteChatId, setConfirmDeleteChatId] = useState<string | null>(null);
+  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
 
   // Call overlay state
   const [activeCall, setActiveCall] = useState<{ peerName: string; mode: 'voice' | 'video' } | null>(null);
@@ -852,6 +863,41 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                 >
                   <Video className="w-4 h-4" />
                 </button>
+                {onDeleteDirectChat && !activeChat.id.startsWith('chat-') && (
+                  confirmDeleteChatId === activeChat.id ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteDirectChat(activeChat.id);
+                          setConfirmDeleteChatId(null);
+                          setSelectedChatId(null);
+                          setMobileThreadOpen(false);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteChatId(null)}
+                        className="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteChatId(activeChat.id)}
+                      aria-label="Delete conversation"
+                      title="Delete conversation"
+                      className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )
+                )}
               </div>
             </div>
 
@@ -865,9 +911,21 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
               ) : (
                 currentChatMessages.map((msg) => {
                   const mine = msg.senderId === profile.uid;
+                  const canDeleteMsg =
+                    (mine || isAdmin) && Boolean(onDeleteMessage) && msg.id !== 'preview';
                   const time = formatMessageTime(msg.createdAt);
                   return (
-                    <div key={msg.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                    <div key={msg.id} className={`flex items-end gap-1.5 group ${mine ? 'justify-end' : 'justify-start'}`}>
+                      {canDeleteMsg && mine && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMessage?.('direct', activeChat.id, msg.id)}
+                          aria-label="Delete message"
+                          className="p-1.5 rounded-lg text-slate-400 opacity-70 hover:opacity-100 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <div
                         className={`max-w-[80%] sm:max-w-[72%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-sm ${
                           mine
@@ -886,6 +944,16 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                           </p>
                         )}
                       </div>
+                      {canDeleteMsg && !mine && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMessage?.('direct', activeChat.id, msg.id)}
+                          aria-label="Delete message"
+                          className="p-1.5 rounded-lg text-slate-400 opacity-70 hover:opacity-100 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   );
                 })
@@ -928,6 +996,10 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
             <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-2.5 custom-scrollbar">
               {currentGroupMessages.map((msg) => {
                 const mine = msg.senderId === profile.uid;
+                const canDeleteMsg =
+                  (mine || activeGroup.ownerId === profile.uid || isAdmin) &&
+                  Boolean(onDeleteMessage) &&
+                  msg.id !== 'preview';
                 const time = formatMessageTime(msg.createdAt);
                 return (
                   <div key={msg.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
@@ -945,22 +1017,44 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                         {msg.senderName}
                       </button>
                     )}
-                    <div
-                      className={`max-w-[80%] sm:max-w-[72%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-sm ${
-                        mine
-                          ? 'bg-sky-600 text-white rounded-br-sm'
-                          : 'bg-sky-50/90 dark:bg-slate-900/90 border border-sky-200/80 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 rounded-bl-sm'
-                      }`}
-                    >
-                      <p className="break-words">{msg.text}</p>
-                      {time && (
-                        <p
-                          className={`text-[10px] mt-1 text-right tabular-nums ${
-                            mine ? 'text-sky-100/80' : 'text-slate-400 dark:text-slate-500'
-                          }`}
+                    <div className={`flex items-end gap-1.5 max-w-full ${mine ? 'justify-end' : 'justify-start'}`}>
+                      {canDeleteMsg && mine && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMessage?.('group', activeGroup.id, msg.id)}
+                          aria-label="Delete group message"
+                          className="p-1.5 rounded-lg text-slate-400 opacity-70 hover:opacity-100 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
                         >
-                          {time}
-                        </p>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <div
+                        className={`max-w-[80%] sm:max-w-[72%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-sm ${
+                          mine
+                            ? 'bg-sky-600 text-white rounded-br-sm'
+                            : 'bg-sky-50/90 dark:bg-slate-900/90 border border-sky-200/80 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 rounded-bl-sm'
+                        }`}
+                      >
+                        <p className="break-words">{msg.text}</p>
+                        {time && (
+                          <p
+                            className={`text-[10px] mt-1 text-right tabular-nums ${
+                              mine ? 'text-sky-100/80' : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {time}
+                          </p>
+                        )}
+                      </div>
+                      {canDeleteMsg && !mine && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMessage?.('group', activeGroup.id, msg.id)}
+                          aria-label="Delete group message"
+                          className="p-1.5 rounded-lg text-slate-400 opacity-70 hover:opacity-100 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       )}
                     </div>
                   </div>
@@ -1123,6 +1217,52 @@ export const MessagesHub: React.FC<MessagesHubProps> = ({
                 </div>
               ))}
             </div>
+
+            {(activeGroup.ownerId === profile.uid || isAdmin) &&
+              onDeleteGroup &&
+              !activeGroup.id.startsWith('grp-') && (
+                <div className="pt-4 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-rose-700 dark:text-rose-300">Delete Study Group</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Permanently deletes this group and all messages.
+                    </p>
+                  </div>
+                  {confirmDeleteGroupId === activeGroup.id ? (
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteGroup(activeGroup.id);
+                          setConfirmDeleteGroupId(null);
+                          setShowGroupSettings(false);
+                          setSelectedGroupId(null);
+                          setMobileThreadOpen(false);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteGroupId(null)}
+                        className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteGroupId(activeGroup.id)}
+                      className="px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete Group
+                    </button>
+                  )}
+                </div>
+              )}
           </div>
         </div>
       )}
