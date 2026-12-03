@@ -39,6 +39,10 @@ test('study resource filename validation rejects dangerous extensions and path t
 
 test('resource magic bytes signature check validates PDF, PNG, JPEG, and WEBP headers', () => {
   assert.equal(hasValidResourceSignature('.pdf', Buffer.from('%PDF-1.7\n...')), true);
+  assert.equal(
+    hasValidResourceSignature('.pdf', Buffer.from('\uFEFF  %PDF-1.7\n...')),
+    true
+  );
   assert.equal(hasValidResourceSignature('.pdf', Buffer.from('<html>xss</html>')), false);
 
   assert.equal(
@@ -134,6 +138,12 @@ test('ResourceFileStore stores, retrieves redirect/stream, and deletes study PDF
     if (target.kind === 'redirect') {
       assert.equal(target.redirectUrl, `https://pub-test.r2.dev/${saved.fileKey}`);
     }
+
+    const forcedStreamTarget = await store.getDownloadTarget(saved.fileKey, {
+      forceStream: true,
+    });
+    assert.ok(forcedStreamTarget);
+    assert.equal(forcedStreamTarget.kind, 'r2-stream');
 
     await store.deleteResourceFile(saved.fileKey);
     assert.equal(storedObjects.has(saved.fileKey), false);

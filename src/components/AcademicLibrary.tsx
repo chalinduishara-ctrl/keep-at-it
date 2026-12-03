@@ -16,7 +16,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { downloadResourceFile, uploadResourceFile } from '../lib/apiClient';
+import { deleteResourceFile, downloadResourceFile, downloadTextResource, uploadResourceFile } from '../lib/apiClient';
 import {
   attachResourceMarker,
   extractResourceAttachmentKey,
@@ -89,6 +89,8 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   const [selectedTermSlot, setSelectedTermSlot] = useState<TermSlotSelection | null>(null);
 
   // Upload form states
+  const [uploadSubjectId, setUploadSubjectId] = useState<string>('');
+  const [uploadCategory, setUploadCategory] = useState<ResourceCategory>('notes');
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadSummary, setUploadSummary] = useState('');
   const [uploadContent, setUploadContent] = useState('');
@@ -220,6 +222,9 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   }, [bookmarks, trimmedQuery]);
 
   const openUploadModal = (presetSlot?: TermSlotSelection) => {
+    const defaultSub = selectedSubject ?? displayedSubjects[0] ?? subjects[0];
+    setUploadSubjectId(defaultSub.id);
+    setUploadCategory(category);
     setUploadError('');
     setUploadFileObj(null);
     setUploadFileName('');
@@ -290,7 +295,11 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
       return;
     }
 
-    const targetSubject = selectedSubject ?? displayedSubjects[0] ?? subjects[0];
+    const pool = level === 'ol' ? OL_SUBJECTS : AL_SUBJECTS;
+    const targetSubject =
+      pool.find((s) => s.id === uploadSubjectId) ?? selectedSubject ?? displayedSubjects[0] ?? subjects[0];
+    const effectiveCategory: ResourceCategory =
+      uploadFileType === 'Term Test' || uploadFileType === 'Past Paper' ? 'papers' : uploadCategory;
     const cleanTitle = sanitizeBoundedText(uploadTitle, BLUEPRINT_LIMITS.maxResourceTitleLength);
     let rawBody = sanitizeBoundedText(
       uploadContent.trim() || uploadSummary.trim() || `Attached study material: ${uploadFileName}`,
@@ -300,6 +309,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
     setIsUploadingResource(true);
     setUploadError('');
     setUploadProgressPct(0);
+    let uploadedFileKey: string | null = null;
 
     try {
       let storedFileName = uploadFileName
@@ -308,6 +318,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
 
       if (uploadFileObj) {
         const uploaded = await uploadResourceFile(uploadFileObj, setUploadProgressPct);
+        uploadedFileKey = uploaded.fileKey;
         storedFileName = sanitizeBoundedText(uploaded.fileName, BLUEPRINT_LIMITS.maxFileNameLength);
         rawBody = attachResourceMarker(rawBody, uploaded.fileKey);
       }
@@ -318,7 +329,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         BLUEPRINT_LIMITS.maxResourceSummaryLength
       );
 
-      const isTermTest = category === 'papers' && uploadFileType === 'Term Test';
+      const isTermTest = effectiveCategory === 'papers' && uploadFileType === 'Term Test';
       const cleanGrade = isTermTest ? sanitizeGrade(uploadGrade) : undefined;
       const cleanTerm = isTermTest ? sanitizeTerm(uploadTerm) : undefined;
 
@@ -327,7 +338,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         level,
         subjectId: targetSubject.id,
         subjectName: targetSubject.name,
-        category,
+        category: effectiveCategory,
         title: cleanTitle,
         summary: cleanSummary,
         content: cleanContent,
@@ -340,7 +351,15 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         ...(cleanTerm !== undefined ? { term: cleanTerm } : {}),
       };
 
-      await Promise.resolve(onAddResource(newResource));
+      try {
+        await Promise.resolve(onAddResource(newResource));
+      } catch (saveErr) {
+        if (uploadedFileKey) {
+          void deleteResourceFile(uploadedFileKey).catch(() => undefined);
+        }
+        throw saveErr;
+      }
+
       setUploadTitle('');
       setUploadSummary('');
       setUploadContent('');
@@ -349,6 +368,22 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
       setUploadProgressPct(0);
       setUploadError('');
       setShowUploadModal(false);
+
+      if (effectiveCategory !== category) {
+        setCategory(effectiveCategory);
+      }
+      if (!selectedSubject || selectedSubject.id !== targetSubject.id) {
+        setSelectedSubject(targetSubject);
+      }
+      if (effectiveCategory === 'papers') {
+        if (isTermTest && cleanGrade && cleanTerm) {
+          setPaperMode('term');
+          setSelectedTermSlot({ grade: cleanGrade, term: cleanTerm });
+        } else {
+          setPaperMode('exam');
+          setSelectedTermSlot(null);
+        }
+      }
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Unable to upload study material. Please try again.'
@@ -393,16 +428,23 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
     }
   };
 
-  const handleDownloadAttachment = async (res: StudyResource) => {
+  const handleDownloadResource = async (res: StudyResource) => {
     const fileKey = extractResourceAttachmentKey(res.content);
-    if (!fileKey) return;
     setDownloadError('');
     setDownloadingResourceId(res.id);
     try {
-      await downloadResourceFile(fileKey, res.fileName || `${res.title}.pdf`);
+      if (fileKey) {
+        await downloadResourceFile(fileKey, res.fileName || `${res.title}.pdf`);
+      } else {
+        downloadTextResource(
+          res.title,
+          stripResourceAttachmentMarker(res.content),
+          res.fileName || res.title
+        );
+      }
     } catch (err) {
       setDownloadError(
-        err instanceof Error ? err.message : 'Unable to download attachment right now.'
+        err instanceof Error ? err.message : 'Unable to download study material right now.'
       );
     } finally {
       setDownloadingResourceId(null);
@@ -561,41 +603,71 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </button>
               )}
             </div>
+            {!showLinksPanel && (
+              <button
+                type="button"
+                onClick={() => openUploadModal()}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm shadow-sky-600/20 dark:shadow-sky-500/25 shrink-0 cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <Upload className="w-4 h-4" />
+                <span>{category === 'papers' ? 'Upload Paper' : 'Upload Note'}</span>
+              </button>
+            )}
           </div>
         </div>
       ) : insideSelectedTerm && selectedTermSlot ? (
-        <div className="flex items-center gap-2.5 min-w-0 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0 px-1">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSelectedTermSlot(null)}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Term Tests
+            </button>
+            <h1 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+              {selectedSubject.name} · Grade {selectedTermSlot.grade} · {formatTermLabel(selectedTermSlot.term)}
+            </h1>
+          </div>
           <button
             type="button"
-            onClick={() => setSelectedTermSlot(null)}
-            className="min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            onClick={() => openUploadModal(selectedTermSlot)}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Term Tests
+            <Upload className="w-3.5 h-3.5" />
+            <span>Upload Paper</span>
           </button>
-          <h1 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-            {selectedSubject.name} · Grade {selectedTermSlot.grade} · {formatTermLabel(selectedTermSlot.term)}
-          </h1>
         </div>
       ) : (
-        <div className="flex items-center gap-2.5 min-w-0 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0 px-1">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSubject(null);
+                setSelectedTermSlot(null);
+                setPaperMode('term');
+                setShowMoreGrades(false);
+                setSearchQuery('');
+              }}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              All Subjects
+            </button>
+            <h1 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+              {selectedSubject.name} · {category === 'notes' ? 'Notes' : 'Papers'}
+            </h1>
+          </div>
           <button
             type="button"
-            onClick={() => {
-              setSelectedSubject(null);
-              setSelectedTermSlot(null);
-              setPaperMode('term');
-              setShowMoreGrades(false);
-              setSearchQuery('');
-            }}
-            className="min-h-[40px] px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-800/75 border border-sky-200 dark:border-white/15 text-xs font-semibold text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            onClick={() => openUploadModal(selectedTermSlot ?? undefined)}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            All Subjects
+            <Upload className="w-3.5 h-3.5" />
+            <span>{category === 'papers' ? 'Upload Paper' : 'Upload Note'}</span>
           </button>
-          <h1 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-            {selectedSubject.name} · {category === 'notes' ? 'Notes' : 'Papers'}
-          </h1>
         </div>
       )}
 
@@ -962,11 +1034,18 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </h2>
               </div>
 
+              {downloadError && !viewingResource && (
+                <p className="mb-3 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3.5 py-2.5">
+                  {downloadError}
+                </p>
+              )}
+
               {filteredResources.length > 0 ? (
                 <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                   {filteredResources.map((item) => {
                     const isOwner = item.ownerId === currentUserId;
+                    const hasAttachment = Boolean(extractResourceAttachmentKey(item.content));
                     return (
                       <article
                         key={item.id}
@@ -992,9 +1071,9 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                           </p>
                         </div>
 
-                        <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 flex items-center justify-between gap-3">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                            Open Study Library
+                        <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                          <span className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[45%]">
+                            {item.fileName ? item.fileName : 'Open Study Library'}
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
                             {(isOwner || isAdmin) && !item.id.startsWith('res-') && (
@@ -1029,6 +1108,22 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                                 </button>
                               )
                             )}
+                            <button
+                              type="button"
+                              disabled={downloadingResourceId === item.id}
+                              onClick={() => void handleDownloadResource(item)}
+                              aria-label={`Download ${item.title}`}
+                              className="min-h-[40px] px-3 py-2 rounded-xl border border-sky-200 dark:border-sky-500/35 bg-white/90 dark:bg-slate-800/80 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>
+                                {downloadingResourceId === item.id
+                                  ? 'Saving...'
+                                  : hasAttachment
+                                    ? 'Download'
+                                    : 'Save Note'}
+                              </span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => setViewingResource(item)}
@@ -1128,17 +1223,19 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {extractResourceAttachmentKey(viewingResource.content) && (
-                  <button
-                    type="button"
-                    disabled={downloadingResourceId === viewingResource.id}
-                    onClick={() => void handleDownloadAttachment(viewingResource)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    {downloadingResourceId === viewingResource.id ? 'Opening...' : 'Download File'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={downloadingResourceId === viewingResource.id}
+                  onClick={() => void handleDownloadResource(viewingResource)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {downloadingResourceId === viewingResource.id
+                    ? 'Downloading...'
+                    : extractResourceAttachmentKey(viewingResource.content)
+                      ? 'Download File'
+                      : 'Download Note'}
+                </button>
                 <button
                   type="button"
                   onClick={() => handleCopyContent(viewingResource)}
@@ -1179,7 +1276,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         </div>
       )}
 
-      {/* Upload / Add Resource Modal (locked to current subject + current Notes/Papers view) */}
+      {/* Upload / Add Resource Modal */}
       {showUploadModal && (
         <div
           role="dialog"
@@ -1197,23 +1294,23 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
               <div>
                 <h3 id="upload-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                   Upload{' '}
-                  {category === 'notes'
+                  {uploadCategory === 'notes'
                     ? 'Study Note'
-                    : paperMode === 'exam'
-                      ? level === 'al'
+                    : uploadFileType === 'Term Test'
+                      ? 'Term Test Paper'
+                      : level === 'al'
                         ? 'A/L Exam Paper'
-                        : 'O/L Paper'
-                      : 'Term Test Paper'}
+                        : 'O/L Paper'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {(selectedSubject ?? displayedSubjects[0] ?? subjects[0]).name} ·{' '}
-                  {category === 'notes'
+                  {(subjects.find((s) => s.id === uploadSubjectId) ?? selectedSubject ?? displayedSubjects[0] ?? subjects[0]).name} ·{' '}
+                  {uploadCategory === 'notes'
                     ? 'Notes'
-                    : paperMode === 'exam'
-                      ? level === 'al'
+                    : uploadFileType === 'Term Test'
+                      ? 'Term Test'
+                      : level === 'al'
                         ? 'A/L Exam'
-                        : 'O/L Paper'
-                      : 'Term Test'}
+                        : 'O/L Paper'}
                 </p>
               </div>
               <button
@@ -1231,6 +1328,48 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 {uploadError}
               </p>
             )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="res-subject" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Subject
+                </label>
+                <select
+                  id="res-subject"
+                  value={uploadSubjectId}
+                  onChange={(e) => setUploadSubjectId(e.target.value)}
+                  className="w-full min-h-[44px] bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
+                >
+                  {subjects.map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      {sub.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="res-category" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Library Section
+                </label>
+                <select
+                  id="res-category"
+                  value={uploadCategory}
+                  onChange={(e) => {
+                    const nextCat = e.target.value as ResourceCategory;
+                    setUploadCategory(nextCat);
+                    if (nextCat === 'papers' && (uploadFileType === 'PDF Note' || uploadFileType === 'Formula Sheet')) {
+                      setUploadFileType('Past Paper');
+                    } else if (nextCat === 'notes' && (uploadFileType === 'Past Paper' || uploadFileType === 'Term Test')) {
+                      setUploadFileType('PDF Note');
+                    }
+                  }}
+                  className="w-full min-h-[44px] bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
+                >
+                  <option value="notes">Study Notes</option>
+                  <option value="papers">Past &amp; Term Papers</option>
+                </select>
+              </div>
+            </div>
 
             <div>
               <label htmlFor="res-title" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1254,7 +1393,15 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 <select
                   id="res-type"
                   value={uploadFileType}
-                  onChange={(e) => setUploadFileType(e.target.value as StudyResource['fileType'])}
+                  onChange={(e) => {
+                    const nextType = e.target.value as StudyResource['fileType'];
+                    setUploadFileType(nextType);
+                    if (nextType === 'Past Paper' || nextType === 'Term Test') {
+                      setUploadCategory('papers');
+                    } else if (nextType === 'PDF Note' || nextType === 'Formula Sheet') {
+                      setUploadCategory('notes');
+                    }
+                  }}
                   className="w-full min-h-[44px] bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-sky-500/30 rounded-xl px-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
                 >
                   <option value="PDF Note">PDF Note</option>
@@ -1298,7 +1445,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
               </div>
             )}
 
-            {category === 'papers' && uploadFileType === 'Term Test' && (
+            {uploadCategory === 'papers' && uploadFileType === 'Term Test' && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="res-grade" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1382,7 +1529,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
               >
                 {isUploadingResource
                   ? `Uploading ${uploadProgressPct}%...`
-                  : `Publish ${category === 'papers' ? 'Paper' : 'Note'}`}
+                  : `Publish ${uploadCategory === 'papers' ? 'Paper' : 'Note'}`}
               </button>
             </div>
           </form>

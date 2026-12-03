@@ -24,6 +24,18 @@ class EduxFirestoreService {
     return match?.group(1);
   }
 
+  static String stripResourceAttachmentMarker(String content) {
+    return content.replaceFirst(_resourceMarkerRegex, '').trimRight();
+  }
+
+  static String attachResourceMarker(String content, String? fileKey) {
+    final clean = stripResourceAttachmentMarker(content).trim();
+    if (fileKey == null || fileKey.trim().isEmpty) return clean;
+    return clean.isNotEmpty
+        ? '$clean\n\n[r2-file:${fileKey.trim()}]'
+        : '[r2-file:${fileKey.trim()}]';
+  }
+
   static int getServerAdjustedNowMs() =>
       DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs;
 
@@ -1031,7 +1043,7 @@ class EduxFirestoreService {
         .get();
     await _commitOpsInChunks(
       commentsSnap.docs
-          .map((cDoc) => (WriteBatch batch) => batch.delete(cDoc.ref))
+          .map((cDoc) => (WriteBatch batch) => batch.delete(cDoc.reference))
           .toList(),
     );
     await _db.collection('posts').doc(postId).delete();
@@ -1370,7 +1382,7 @@ class EduxFirestoreService {
         .get();
     await _commitOpsInChunks(
       msgsSnap.docs
-          .map((mDoc) => (WriteBatch batch) => batch.delete(mDoc.ref))
+          .map((mDoc) => (WriteBatch batch) => batch.delete(mDoc.reference))
           .toList(),
     );
     await _db.collection('chats').doc(chatId).delete();
@@ -1396,7 +1408,7 @@ class EduxFirestoreService {
         .get();
     await _commitOpsInChunks(
       msgsSnap.docs
-          .map((mDoc) => (WriteBatch batch) => batch.delete(mDoc.ref))
+          .map((mDoc) => (WriteBatch batch) => batch.delete(mDoc.reference))
           .toList(),
     );
     await _db.collection('groups').doc(groupId).delete();
@@ -1438,7 +1450,7 @@ class EduxFirestoreService {
     final resourcesSnap = results[5];
 
     for (final d in tasksSnap.docs) {
-      rootOps.add((batch) => batch.delete(d.ref));
+      rootOps.add((batch) => batch.delete(d.reference));
     }
 
     final userPosts =
@@ -1452,15 +1464,15 @@ class EduxFirestoreService {
             .where('createdAt', isGreaterThanOrEqualTo: _communityEpoch)
             .get();
         for (final cDoc in commentsSnap.docs) {
-          subcollectionOps.add((batch) => batch.delete(cDoc.ref));
+          subcollectionOps.add((batch) => batch.delete(cDoc.reference));
         }
-        rootOps.add((batch) => batch.delete(pDoc.ref));
+        rootOps.add((batch) => batch.delete(pDoc.reference));
       }),
     );
 
     for (final d in storiesSnap.docs) {
       if (d.data()['userId'] == targetUid) {
-        rootOps.add((batch) => batch.delete(d.ref));
+        rootOps.add((batch) => batch.delete(d.reference));
       }
     }
 
@@ -1472,9 +1484,9 @@ class EduxFirestoreService {
             .collection('messages')
             .get();
         for (final mDoc in msgsSnap.docs) {
-          subcollectionOps.add((batch) => batch.delete(mDoc.ref));
+          subcollectionOps.add((batch) => batch.delete(mDoc.reference));
         }
-        rootOps.add((batch) => batch.delete(cDoc.ref));
+        rootOps.add((batch) => batch.delete(cDoc.reference));
       }),
     );
 
@@ -1489,9 +1501,9 @@ class EduxFirestoreService {
               .collection('messages')
               .get();
           for (final mDoc in msgsSnap.docs) {
-            subcollectionOps.add((batch) => batch.delete(mDoc.ref));
+            subcollectionOps.add((batch) => batch.delete(mDoc.reference));
           }
-          rootOps.add((batch) => batch.delete(gDoc.ref));
+          rootOps.add((batch) => batch.delete(gDoc.reference));
         } else {
           final existingMemberIds = d['memberIds'] is List
               ? (d['memberIds'] as List).map((e) => e.toString()).toList()
@@ -1517,7 +1529,7 @@ class EduxFirestoreService {
           if (nextMemberIds.length == existingMemberIds.length - 1 &&
               nextMembers.length == existingMembers.length - 1 &&
               nextMemberIds.isNotEmpty) {
-            rootOps.add((batch) => batch.update(gDoc.ref, {
+            rootOps.add((batch) => batch.update(gDoc.reference, {
                   'memberIds': nextMemberIds,
                   'admins': nextAdmins.isNotEmpty
                       ? nextAdmins
@@ -1539,9 +1551,9 @@ class EduxFirestoreService {
         if (fileKey != null && fileKey.isNotEmpty) {
           r2KeysToDelete.add(fileKey);
         }
-        rootOps.add((batch) => batch.delete(rDoc.ref));
+        rootOps.add((batch) => batch.delete(rDoc.reference));
       } else {
-        rootOps.add((batch) => batch.update(rDoc.ref, {
+        rootOps.add((batch) => batch.update(rDoc.reference, {
               'ownerId': 'community',
               'uploadedBy': 'Do at it Community',
               'updatedAt': FieldValue.serverTimestamp(),

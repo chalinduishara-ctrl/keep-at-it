@@ -700,12 +700,18 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // Resources & Bookmarks
-  void addResource(StudyResource resource) {
+  Future<void> addResource(StudyResource resource) async {
     final user = _authUser;
-    if (user == null) return;
-    unawaited(_runDbAction(
-      () => EduxFirestoreService.createResourceInDb(user.uid, resource),
-    ));
+    if (user == null) {
+      throw Exception('Please sign in with a verified Google account first.');
+    }
+    try {
+      _actionError = null;
+      await EduxFirestoreService.createResourceInDb(user.uid, resource);
+    } catch (err) {
+      _showCleanError(err, 'Could not save study material to cloud workspace.');
+      rethrow;
+    }
   }
 
   void deleteResource(String id) {

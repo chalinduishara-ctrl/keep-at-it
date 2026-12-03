@@ -457,24 +457,12 @@ export function fetchChatVaultKey(peerUid: string): Promise<ChatVaultKeyResponse
   });
 }
 
-export async function uploadResourceFile(
+function sendResourceUploadXhr(
+  url: string,
+  token: string,
   file: File,
   onProgress?: (pct: number) => void
 ): Promise<UploadedResourceFileResponse> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new BackendValidationError('Not signed in.', 401);
-  }
-  if (file.size < 1) {
-    throw new BackendValidationError('Selected file is empty.', 400);
-  }
-  if (file.size > 25 * 1024 * 1024) {
-    throw new BackendValidationError('Study file exceeds the 25 MB upload limit.', 413);
-  }
-
-  const token = await user.getIdToken();
-  const url = `${API_BASE_URL}/api/v1/resources/upload`;
-
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
@@ -521,19 +509,86 @@ export async function uploadResourceFile(
   });
 }
 
+export async function uploadResourceFile(
+  file: File,
+  onProgress?: (pct: number) => void
+): Promise<UploadedResourceFileResponse> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new BackendValidationError('Not signed in.', 401);
+  }
+  if (file.size < 1) {
+    throw new BackendValidationError('Selected file is empty.', 400);
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new BackendValidationError('Study file exceeds the 25 MB upload limit.', 413);
+  }
+
+  const url = `${API_BASE_URL}/api/v1/resources/upload`;
+  const token = await user.getIdToken();
+
+  try {
+    return await sendResourceUploadXhr(url, token, file, onProgress);
+  } catch (err) {
+    if (err instanceof BackendValidationError && err.status === 401) {
+      const refreshedToken = await user.getIdToken(true);
+      return sendResourceUploadXhr(url, refreshedToken, file, onProgress);
+    }
+    throw err;
+  }
+}
+
+function triggerBlobDownload(blob: Blob, fileName: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fileName || 'study-material';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+}
+
+export function downloadTextResource(
+  title: string,
+  content: string,
+  suggestedFileName?: string
+): void {
+  const safeBase =
+    (suggestedFileName || title || 'study-material')
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 72) || 'study-material';
+  const body = `${title.trim()}\n${'='.repeat(Math.min(60, Math.max(12, title.trim().length)))}\n\n${content.trim()}\n`;
+  const blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
+  triggerBlobDownload(blob, `${safeBase}.txt`);
+}
+
 export async function downloadResourceFile(fileKey: string, fallbackName: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) {
     throw new BackendValidationError('Not signed in.', 401);
   }
 
-  const token = await user.getIdToken();
-  const res = await fetch(`${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}`, {
+  const requestUrl = `${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&download=1`;
+  let token = await user.getIdToken();
+  let res = await fetch(requestUrl, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
     },
   });
+
+  if (res.status === 401) {
+    token = await user.getIdToken(true);
+    res = await fetch(requestUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
 
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -556,15 +611,11 @@ export async function downloadResourceFile(fileKey: string, fallbackName: string
     }
   }
 
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename="?([^"]+)"?/i.exec(disposition);
+  const resolvedName = match?.[1]?.trim() || fallbackName || 'study-material';
   const blob = await res.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = fallbackName || 'study-material';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+  triggerBlobDownload(blob, resolvedName);
 }
 
 export function deleteResourceFile(fileKey: string): Promise<{ deleted: boolean }> {

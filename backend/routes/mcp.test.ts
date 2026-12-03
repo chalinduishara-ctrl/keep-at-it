@@ -7,8 +7,10 @@ import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
 import { parseMcpAuthConfig } from '../config.ts';
+import { ApiErrorLogStore } from '../lib/apiErrorLog.ts';
 import { createOAuthRouter, createWellKnownRouter } from '../lib/mcpOAuth.ts';
 import { ResourceFileStore } from '../lib/resourceFileStore.ts';
+import { createApiRouter } from './api.ts';
 import { createMcpRouter } from './mcp.ts';
 
 async function withMcpTestServer(
@@ -20,12 +22,17 @@ async function withMcpTestServer(
   app.use(express.json({ limit: '64kb', strict: true }));
 
   const resourceStore = new ResourceFileStore({ storageDir: path.join(tempDir, 'resources') });
+  const errorLog = new ApiErrorLogStore({
+    logFilePath: path.join(tempDir, 'logs', 'api-errors.json'),
+    stagingDirs: [path.join(tempDir, 'resources')],
+  });
   const token = options.token ?? '';
   const getMcpAuth = () =>
     token
       ? { enabled: token.length >= 24, token }
       : { enabled: false, token: '' };
 
+  app.use('/api', createApiRouter({ errorLog }));
   app.use('/.well-known', createWellKnownRouter());
   app.use('/oauth', createOAuthRouter({ getMcpAuth }));
   app.use(
@@ -33,6 +40,7 @@ async function withMcpTestServer(
     createMcpRouter({
       getMcpAuth,
       resourceFileStore: resourceStore,
+      errorLog,
       isR2Enabled: () => Boolean(options.r2Enabled),
       isEncryptionEnabled: () => Boolean(options.encryptionEnabled),
     })
@@ -454,4 +462,88 @@ test('/mcp supports Gemini Origin CORS + initialize -> tools/list -> tools/call 
       assert.equal(filesJson.result.structuredContent.count, 1);
     }
   );
+});
+test('/mcp exposes recorded API 404/error events and clears bounded log storage', async () => {
+  const secretToken = 'mcp_test_secret_token_with_high_entropy_554433';
+  await withMcpTestServer({ token: secretToken, r2Enabled: true }, async (rootUrl, mcpUrl) => {
+    // 1. Trigger a real /api 404 error
+    const missingRes = await fetch(`${rootUrl}/api/v1/resources/nonexistent-endpoint`, {
+      method: 'POST',
+    });
+    assert.equal(missingRes.status, 404);
+
+    // 2. Inspect via get_workspace_status summary
+    const statusRes = await fetch(mcpUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secretToken}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: { name: 'get_workspace_status', arguments: {} },
+      }),
+    });
+    const statusJson = (await statusRes.json()) as {
+      result: {
+        structuredContent: {
+          recentApiErrors: { notFound404Count: number; latestError: { path: string; statusCode: number } };
+        };
+      };
+    };
+    assert.equal(statusJson.result.structuredContent.recentApiErrors.notFound404Count, 1);
+    assert.equal(statusJson.result.structuredContent.recentApiErrors.latestError.statusCode, 404);
+
+    // 3. Inspect detailed events via get_recent_api_errors
+    const errsRes = await fetch(mcpUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secretToken}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: {
+          name: 'get_recent_api_errors',
+          arguments: { statusFilter: '404', limit: 10 },
+        },
+      }),
+    });
+    const errsJson = (await errsRes.json()) as {
+      result: {
+        isError: boolean;
+        structuredContent: {
+          count: number;
+          events: Array<{ method: string; path: string; statusCode: number; error: string }>;
+        };
+      };
+    };
+    assert.equal(errsJson.result.isError, false);
+    assert.equal(errsJson.result.structuredContent.count, 1);
+    assert.equal(errsJson.result.structuredContent.events[0].method, 'POST');
+    assert.ok(errsJson.result.structuredContent.events[0].path.includes('nonexistent-endpoint'));
+
+    // 4. Clear error logs and confirm reset
+    const clearRes = await fetch(mcpUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secretToken}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 12,
+        method: 'tools/call',
+        params: { name: 'clear_api_error_logs', arguments: {} },
+      }),
+    });
+    const clearJson = (await clearRes.json()) as {
+      result: { structuredContent: { clearedEvents: number } };
+    };
+    assert.equal(clearJson.result.structuredContent.clearedEvents, 1);
+  });
 });

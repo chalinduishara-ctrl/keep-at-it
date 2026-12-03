@@ -4,6 +4,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { SERVER_CONFIG, type McpAuthConfig } from '../config.ts';
 import { buildCurriculumCatalog, buildDailyAffirmations } from '../data/curriculumCatalog.ts';
 import { ApkReleaseStore } from '../lib/apkReleaseStore.ts';
+import { ApiErrorLogStore, sharedApiErrorLog } from '../lib/apiErrorLog.ts';
 import { resolvePublicOrigin, verifyMcpBearerToken } from '../lib/mcpOAuth.ts';
 import { ResourceFileStore, ResourceUploadError } from '../lib/resourceFileStore.ts';
 import { createRateLimiter } from '../middleware/rateLimit.ts';
@@ -46,6 +47,7 @@ export interface CreateMcpRouterOptions {
   getMcpAuth?: () => McpAuthConfig;
   apkReleaseStore?: ApkReleaseStore;
   resourceFileStore?: ResourceFileStore;
+  errorLog?: ApiErrorLogStore;
   isR2Enabled?: () => boolean;
   isEncryptionEnabled?: () => boolean;
   allowedOrigins?: Set<string>;
@@ -289,6 +291,42 @@ const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'get_recent_api_errors',
+    description:
+      'Inspect recent backend HTTP 404 (Not Found), 4xx, and 5xx error events (timestamp, method, path, statusCode, error, userId, fileKey) along with bounded log storage size.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        statusFilter: {
+          type: 'string',
+          enum: ['all', '404', '4xx', '5xx'],
+          description: 'Filter events by status category ("all", "404", "4xx", or "5xx").',
+        },
+        pathContains: {
+          type: 'string',
+          description: 'Optional substring filter matching request path or error message.',
+        },
+        limit: {
+          type: 'number',
+          description: 'Maximum error events to return (1..50).',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'clear_api_error_logs',
+    description:
+      'Delete recorded API error log files and clean up any abandoned temporary staging files to keep backend server disk usage minimal.',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
 ];
 
 export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
@@ -298,6 +336,7 @@ export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
     options?.apkReleaseStore ?? new ApkReleaseStore({ r2Config: SERVER_CONFIG.r2 });
   const resourceFileStore =
     options?.resourceFileStore ?? new ResourceFileStore({ r2Config: SERVER_CONFIG.r2 });
+  const errorLog = options?.errorLog ?? sharedApiErrorLog;
   const isR2Enabled = options?.isR2Enabled ?? (() => SERVER_CONFIG.r2.enabled);
   const isEncryptionEnabled =
     options?.isEncryptionEnabled ?? (() => Boolean(SERVER_CONFIG.dataEncryptionKey));
@@ -429,6 +468,8 @@ export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
     switch (toolName) {
       case 'get_workspace_status': {
         const release = await apkReleaseStore.readManifest().catch(() => null);
+        const errorStats = errorLog.getStats();
+        const latestEvent = errorLog.list({ limit: 1 })[0] ?? null;
         const status = {
           service: 'do-at-it-backend',
           mcpProtocol: DEFAULT_PROTOCOL_VERSION,
@@ -438,6 +479,18 @@ export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
           encryptionVaultEnabled: isEncryptionEnabled(),
           apkAvailable: Boolean(release),
           apkVersion: release?.version ?? null,
+          recentApiErrors: {
+            ...errorStats,
+            latestError: latestEvent
+              ? {
+                  timestamp: latestEvent.timestamp,
+                  method: latestEvent.method,
+                  path: latestEvent.path,
+                  statusCode: latestEvent.statusCode,
+                  error: latestEvent.error,
+                }
+              : null,
+          },
           serverTime: new Date().toISOString(),
         };
         return { data: status, text: JSON.stringify(status, null, 2) };
@@ -621,6 +674,32 @@ export function createMcpRouter(options?: CreateMcpRouterOptions): Router {
         );
 
         return { data: stored, text: JSON.stringify(stored, null, 2) };
+      }
+
+      case 'get_recent_api_errors': {
+        const rawFilter = readOptionalBoundedString(rawArgs, 'statusFilter', 12) ?? 'all';
+        if (rawFilter !== 'all' && rawFilter !== '404' && rawFilter !== '4xx' && rawFilter !== '5xx') {
+          throw new Error('Parameter "statusFilter" must be "all", "404", "4xx", or "5xx".');
+        }
+        const pathContains = readOptionalBoundedString(rawArgs, 'pathContains', 120);
+        const limit = readOptionalFiniteInt(rawArgs, 'limit', 1, 50) ?? 20;
+        const events = errorLog.list({
+          statusFilter: rawFilter,
+          pathContains,
+          limit,
+        });
+        const stats = errorLog.getStats();
+        const payload = {
+          count: events.length,
+          stats,
+          events,
+        };
+        return { data: payload, text: JSON.stringify(payload, null, 2) };
+      }
+
+      case 'clear_api_error_logs': {
+        const cleanup = await errorLog.clearAndCleanup();
+        return { data: cleanup, text: JSON.stringify(cleanup, null, 2) };
       }
 
       default:

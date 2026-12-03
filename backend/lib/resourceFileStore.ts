@@ -113,7 +113,7 @@ export function sanitizeResourceFileName(rawName: string | undefined): {
 
 export function hasValidResourceSignature(ext: string, header: Buffer): boolean {
   if (ext === '.pdf') {
-    return header.length >= 5 && header.subarray(0, 5).toString('ascii') === '%PDF-';
+    return header.length >= 5 && header.subarray(0, Math.min(header.length, 1024)).includes('%PDF-');
   }
   if (ext === '.png') {
     return (
@@ -375,7 +375,10 @@ export class ResourceFileStore {
     };
   }
 
-  async getDownloadTarget(fileKey: string): Promise<ResourceDownloadTarget | null> {
+  async getDownloadTarget(
+    fileKey: string,
+    options?: { forceStream?: boolean }
+  ): Promise<ResourceDownloadTarget | null> {
     const parsed = parseResourceFileKey(fileKey);
     if (!parsed) return null;
 
@@ -384,7 +387,7 @@ export class ResourceFileStore {
     const fileName = parsed.objectName.replace(/^[a-f0-9-]{36}-/i, '') || parsed.objectName;
 
     if (this.r2Config && this.r2Client) {
-      if (this.r2Config.publicBaseUrl) {
+      if (this.r2Config.publicBaseUrl && !options?.forceStream) {
         return {
           kind: 'redirect',
           redirectUrl: `${this.r2Config.publicBaseUrl}/${fileKey}`,

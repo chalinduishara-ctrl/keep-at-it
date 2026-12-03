@@ -3,6 +3,7 @@ import path from 'node:path';
 import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { SERVER_CONFIG } from './config.ts';
+import { sharedApiErrorLog } from './lib/apiErrorLog.ts';
 import { createOAuthRouter, createWellKnownRouter } from './lib/mcpOAuth.ts';
 import { applySecurityAndPrivacyHeaders } from './middleware/security.ts';
 import { createApiRouter } from './routes/api.ts';
@@ -88,11 +89,20 @@ export async function startServer(): Promise<void> {
       app.get('/', (_req, res) => {
         res.status(200).json({ service: 'do-at-it-backend', status: 'ok' });
       });
-      app.use((_req, res) => {
+      app.use((req, res) => {
+        sharedApiErrorLog.record({
+          method: req.method,
+          path: req.originalUrl || req.url,
+          statusCode: 404,
+          error: 'Route not found.',
+          source: 'server',
+        });
         res.status(404).json({ error: 'Route not found.' });
       });
     }
   }
+
+  sharedApiErrorLog.startPeriodicMaintenance();
 
   const server = app.listen(SERVER_CONFIG.port, SERVER_CONFIG.host, () => {
     console.log(

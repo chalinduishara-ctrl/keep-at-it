@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { Router, type Response } from 'express';
+import { Router, type NextFunction, type RequestHandler, type Response } from 'express';
 import { BoundedTtlCache } from '../cache/ttlCache.ts';
 import { SERVER_CONFIG } from '../config.ts';
 import {
@@ -9,6 +9,7 @@ import {
   type CachedPayloadWithEtag,
 } from '../data/curriculumCatalog.ts';
 import { ApkReleaseStore, ApkUploadError } from '../lib/apkReleaseStore.ts';
+import { ApiErrorLogStore, sharedApiErrorLog } from '../lib/apiErrorLog.ts';
 import {
   parseResourceFileKey,
   ResourceFileStore,
@@ -20,6 +21,60 @@ import { enforceNoCacheApi, enforceStrictApiOrigin } from '../middleware/securit
 
 const apkReleaseStore = new ApkReleaseStore({ r2Config: SERVER_CONFIG.r2 });
 const resourceFileStore = new ResourceFileStore({ r2Config: SERVER_CONFIG.r2 });
+const DOWNLOAD_TICKET_SECRET =
+  SERVER_CONFIG.dataEncryptionKey || crypto.randomBytes(32).toString('hex');
+const DOWNLOAD_TICKET_TTL_MS = 90_000;
+
+function signResourceDownloadTicket(fileKey: string, uid: string): string {
+  const exp = Date.now() + DOWNLOAD_TICKET_TTL_MS;
+  const payload = Buffer.from(JSON.stringify({ k: fileKey, u: uid, e: exp }), 'utf8').toString(
+    'base64url'
+  );
+  const sig = crypto
+    .createHmac('sha256', DOWNLOAD_TICKET_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyResourceDownloadTicket(fileKey: string, ticket: string): boolean {
+  if (!ticket || ticket.length > 1024) return false;
+  const dotIdx = ticket.indexOf('.');
+  if (dotIdx <= 0) return false;
+  const payload = ticket.slice(0, dotIdx);
+  const sig = ticket.slice(dotIdx + 1);
+  if (!payload || !sig) return false;
+
+  const expectedSig = crypto
+    .createHmac('sha256', DOWNLOAD_TICKET_SECRET)
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return false;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      k?: string;
+      u?: string;
+      e?: number;
+    };
+    return (
+      typeof parsed.k === 'string' &&
+      parsed.k === fileKey &&
+      typeof parsed.u === 'string' &&
+      parsed.u.length > 0 &&
+      typeof parsed.e === 'number' &&
+      Number.isFinite(parsed.e) &&
+      parsed.e >= Date.now()
+    );
+  } catch {
+    return false;
+  }
+}
 
 function decodeHeaderValue(raw: string | string[] | undefined): string {
   const first = Array.isArray(raw) ? raw[0] : raw;
@@ -83,8 +138,49 @@ function sendWithEtag<T>(
   res.status(200).json(cached.payload);
 }
 
-export function createApiRouter(): Router {
+export interface CreateApiRouterOptions {
+  errorLog?: ApiErrorLogStore;
+}
+
+export function createApiRouter(options?: CreateApiRouterOptions): Router {
   const router = Router();
+  const errorLog = options?.errorLog ?? sharedApiErrorLog;
+
+  router.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const origJson = res.json.bind(res);
+    let logged = false;
+    res.json = ((body?: unknown) => {
+      if (!logged && res.statusCode >= 400) {
+        logged = true;
+        const msg =
+          body &&
+          typeof body === 'object' &&
+          'error' in body &&
+          typeof (body as { error?: unknown }).error === 'string'
+            ? String((body as { error: string }).error)
+            : `HTTP ${res.statusCode}`;
+        const queryKey = typeof req.query.key === 'string' ? req.query.key : undefined;
+        const bodyKey =
+          req.body &&
+          typeof req.body === 'object' &&
+          !Array.isArray(req.body) &&
+          typeof (req.body as { key?: unknown }).key === 'string'
+            ? String((req.body as { key: string }).key)
+            : undefined;
+        errorLog.record({
+          method: req.method,
+          path: req.originalUrl || req.url,
+          statusCode: res.statusCode,
+          error: msg,
+          userId: req.authUser?.uid,
+          fileKey: queryKey ?? bodyKey,
+          source: 'api',
+        });
+      }
+      return origJson(body);
+    }) as Response['json'];
+    next();
+  });
 
   router.use(enforceStrictApiOrigin);
 
@@ -199,15 +295,57 @@ export function createApiRouter(): Router {
     }
   );
 
-  // Authenticated download / preview for uploaded study PDFs & notes
-  router.get(
-    '/v1/resources/file',
+  // Issues a short-lived signed download link for native mobile/external browsers
+  router.post(
+    '/v1/resources/download-ticket',
     requireVerifiedAuth,
     readRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {
+      const user = req.authUser!;
+      const body = req.body as Record<string, unknown> | null;
+      const rawKey = typeof body?.key === 'string' ? body.key.trim() : '';
+      if (!parseResourceFileKey(rawKey)) {
+        res.status(400).json({ error: 'Invalid study file key.' });
+        return;
+      }
+      const target = await resourceFileStore.getDownloadTarget(rawKey, { forceStream: true });
+      if (!target) {
+        res.status(404).json({ error: 'Study file not found.' });
+        return;
+      }
+      const ticket = signResourceDownloadTicket(rawKey, user.uid);
+      res.status(200).json({
+        downloadPath: `/api/v1/resources/file?key=${encodeURIComponent(rawKey)}&download=1&ticket=${encodeURIComponent(ticket)}`,
+        fileName: target.fileName,
+      });
+    }
+  );
+
+  const resourceTicketOrAuth: RequestHandler = (req: AuthenticatedRequest, res, next) => {
+    const rawKey = typeof req.query.key === 'string' ? req.query.key : '';
+    const rawTicket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+    if (rawTicket && verifyResourceDownloadTicket(rawKey, rawTicket)) {
+      next();
+      return;
+    }
+    void requireVerifiedAuth(req, res, next);
+  };
+
+  const handleResourceDownload =
+    (defaultForceDownload: boolean): RequestHandler =>
+    async (req: AuthenticatedRequest, res) => {
       const rawKey = typeof req.query.key === 'string' ? req.query.key : '';
-      const target = await resourceFileStore.getDownloadTarget(rawKey);
+      const explicitDownload = req.query.download;
+      const wantsDownload =
+        explicitDownload === '1' || explicitDownload === 'true'
+          ? true
+          : explicitDownload === '0' || explicitDownload === 'false'
+            ? false
+            : defaultForceDownload;
+      const target = await resourceFileStore.getDownloadTarget(rawKey, {
+        forceStream: wantsDownload,
+      });
       if (!target) {
         res.status(404).json({ error: 'Study file not found.' });
         return;
@@ -219,7 +357,10 @@ export function createApiRouter(): Router {
       }
 
       res.setHeader('Content-Type', target.contentType);
-      res.setHeader('Content-Disposition', `inline; filename="${target.fileName}"`);
+      res.setHeader(
+        'Content-Disposition',
+        `${wantsDownload ? 'attachment' : 'inline'}; filename="${target.fileName}"`
+      );
       if (target.sizeBytes !== undefined) {
         res.setHeader('Content-Length', String(target.sizeBytes));
       }
@@ -251,7 +392,24 @@ export function createApiRouter(): Router {
       });
 
       stream.pipe(res);
-    }
+    };
+
+  // Authenticated download / preview for uploaded study PDFs & notes
+  router.get(
+    '/v1/resources/file',
+    readRateLimit,
+    enforceNoCacheApi,
+    resourceTicketOrAuth,
+    handleResourceDownload(false)
+  );
+
+  // Direct download alias for clients expecting /v1/resources/download
+  router.get(
+    '/v1/resources/download',
+    readRateLimit,
+    enforceNoCacheApi,
+    resourceTicketOrAuth,
+    handleResourceDownload(true)
   );
 
   // Owner or admin deletion of uploaded study file from R2 / local storage
@@ -630,6 +788,47 @@ export function createApiRouter(): Router {
         available: false,
         release: null,
       });
+    }
+  );
+
+  // Admin-only bounded error/404 diagnostics & storage cleanup
+  router.get(
+    '/v1/admin/error-events',
+    requireVerifiedAuth,
+    readRateLimit,
+    enforceNoCacheApi,
+    (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        res.status(403).json({ error: 'Only the workspace administrator can inspect API error logs.' });
+        return;
+      }
+      const statusParam = typeof req.query.status === 'string' ? req.query.status.trim() : 'all';
+      const statusFilter =
+        statusParam === '404' || statusParam === '4xx' || statusParam === '5xx'
+          ? statusParam
+          : 'all';
+      const limitRaw = Number(req.query.limit);
+      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, Math.floor(limitRaw))) : 25;
+      const events = errorLog.list({ statusFilter, limit });
+      res.status(200).json({
+        summary: errorLog.getStats(),
+        events,
+      });
+    }
+  );
+
+  router.delete(
+    '/v1/admin/error-events',
+    requireVerifiedAuth,
+    writeRateLimit,
+    enforceNoCacheApi,
+    async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser?.isAdmin) {
+        res.status(403).json({ error: 'Only the workspace administrator can clear API error logs.' });
+        return;
+      }
+      const cleaned = await errorLog.clearAndCleanup();
+      res.status(200).json(cleaned);
     }
   );
 

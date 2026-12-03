@@ -738,8 +738,16 @@ export default function App() {
 
   // Academic Library handlers
   const handleAddResource = async (resource: StudyResource): Promise<void> => {
-    if (!authUser) return;
-    await runDbAction(() => createResourceInDb(authUser.uid, resource));
+    if (!authUser) {
+      throw new Error('Please sign in with a verified Google account first.');
+    }
+    try {
+      setActionError(null);
+      await createResourceInDb(authUser.uid, resource);
+    } catch (err) {
+      showCleanError(err, 'Could not save study material to cloud workspace.');
+      throw err;
+    }
   };
 
   const handleDeleteResource = (id: string) => {
