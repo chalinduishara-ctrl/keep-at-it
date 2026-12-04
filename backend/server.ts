@@ -110,6 +110,17 @@ export async function startServer(): Promise<void> {
         SERVER_CONFIG.isProduction ? 'production' : 'development'
       })`
     );
+    if (SERVER_CONFIG.r2.enabled) {
+      console.log(
+        `Cloudflare R2 storage active (bucket: ${SERVER_CONFIG.r2.bucketName}, path-style S3 client)`
+      );
+    } else {
+      console.warn(
+        `Cloudflare R2 storage disabled; falling back to local disk. Missing/invalid: ${
+          SERVER_CONFIG.r2.missingFields?.join(', ') || 'R2 env vars'
+        }`
+      );
+    }
   });
 
   // Tune keep-alive timeouts for reverse-proxy / high-concurrency stability

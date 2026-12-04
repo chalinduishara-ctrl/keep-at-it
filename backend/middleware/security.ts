@@ -28,6 +28,9 @@ function normalizeHostHeader(value: string | string[] | undefined): string {
   return (raw ?? '').split(',')[0].trim().toLowerCase();
 }
 
+const FIREBASE_PREVIEW_ORIGIN_PATTERN = /^https:\/\/keep-atit--[a-z0-9-]{1,40}\.web\.app$/i;
+const LOCAL_DEV_ORIGIN_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
+
 /**
  * Blocks unauthorized cross-origin browser requests to /api/* without using wildcard CORS.
  */
@@ -59,7 +62,13 @@ export function enforceStrictApiOrigin(
     [forwardedHost, hostHeader, 'localhost:3000', '127.0.0.1:3000'].filter(Boolean)
   );
 
-  if (!allowedHosts.has(originHost) && !SERVER_CONFIG.allowedOrigins.has(normalizedOrigin)) {
+  const isExplicitAllowed =
+    allowedHosts.has(originHost) ||
+    SERVER_CONFIG.allowedOrigins.has(normalizedOrigin) ||
+    FIREBASE_PREVIEW_ORIGIN_PATTERN.test(normalizedOrigin) ||
+    LOCAL_DEV_ORIGIN_PATTERN.test(normalizedOrigin);
+
+  if (!isExplicitAllowed) {
     res.status(403).json({ error: 'Cross-origin API access denied.' });
     return;
   }
@@ -68,6 +77,10 @@ export function enforceStrictApiOrigin(
   res.setHeader(
     'Access-Control-Allow-Headers',
     'Authorization, Content-Type, X-Apk-Filename, X-Apk-Version, X-Apk-Notes, X-Resource-Filename'
+  );
+  res.setHeader(
+    'Access-Control-Expose-Headers',
+    'Content-Disposition, Content-Length, Content-Type'
   );
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
 

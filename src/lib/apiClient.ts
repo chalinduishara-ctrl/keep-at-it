@@ -509,6 +509,32 @@ function sendResourceUploadXhr(
   });
 }
 
+function isTransientGatewayStatus(status: number): boolean {
+  return status === 0 || status === 502 || status === 503 || status === 504;
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseContentDispositionFileName(disposition: string, fallbackName: string): string {
+  if (disposition) {
+    const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+    if (utf8Match?.[1]) {
+      try {
+        const decoded = decodeURIComponent(utf8Match[1].trim());
+        if (decoded) return decoded;
+      } catch {
+        // Ignore malformed UTF-8 encoding
+      }
+    }
+    const plainMatch = /filename="?([^";]+)"?/i.exec(disposition);
+    const plain = plainMatch?.[1]?.trim();
+    if (plain) return plain;
+  }
+  return fallbackName || 'study-material';
+}
+
 export async function uploadResourceFile(
   file: File,
   onProgress?: (pct: number) => void
@@ -525,14 +551,20 @@ export async function uploadResourceFile(
   }
 
   const url = `${API_BASE_URL}/api/v1/resources/upload`;
-  const token = await user.getIdToken();
+  let token = await user.getIdToken();
 
   try {
     return await sendResourceUploadXhr(url, token, file, onProgress);
   } catch (err) {
     if (err instanceof BackendValidationError && err.status === 401) {
-      const refreshedToken = await user.getIdToken(true);
-      return sendResourceUploadXhr(url, refreshedToken, file, onProgress);
+      token = await user.getIdToken(true);
+      return sendResourceUploadXhr(url, token, file, onProgress);
+    }
+    if (err instanceof BackendValidationError && isTransientGatewayStatus(err.status)) {
+      await warmBackendConnection();
+      await waitMs(1_500);
+      token = await user.getIdToken();
+      return sendResourceUploadXhr(url, token, file, onProgress);
     }
     throw err;
   }
@@ -565,30 +597,44 @@ export function downloadTextResource(
   triggerBlobDownload(blob, `${safeBase}.txt`);
 }
 
-export async function downloadResourceFile(fileKey: string, fallbackName: string): Promise<void> {
+async function fetchResourceWithRetry(requestUrl: string): Promise<Response> {
   const user = auth.currentUser;
   if (!user) {
     throw new BackendValidationError('Not signed in.', 401);
   }
 
-  const requestUrl = `${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&download=1`;
-  let token = await user.getIdToken();
-  let res = await fetch(requestUrl, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (res.status === 401) {
-    token = await user.getIdToken(true);
-    res = await fetch(requestUrl, {
+  const execute = async (forceRefresh: boolean): Promise<Response> => {
+    const token = await user.getIdToken(forceRefresh);
+    return fetch(requestUrl, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token}`,
       },
     });
+  };
+
+  let res: Response;
+  try {
+    res = await execute(false);
+  } catch {
+    await warmBackendConnection();
+    await waitMs(1_500);
+    res = await execute(false);
   }
+
+  if (res.status === 401) {
+    res = await execute(true);
+  } else if (isTransientGatewayStatus(res.status)) {
+    await waitMs(1_500);
+    res = await execute(false);
+  }
+
+  return res;
+}
+
+export async function downloadResourceFile(fileKey: string, fallbackName: string): Promise<void> {
+  const requestUrl = `${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&download=1`;
+  const res = await fetchResourceWithRetry(requestUrl);
 
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -611,9 +657,10 @@ export async function downloadResourceFile(fileKey: string, fallbackName: string
     }
   }
 
-  const disposition = res.headers.get('content-disposition') || '';
-  const match = /filename="?([^"]+)"?/i.exec(disposition);
-  const resolvedName = match?.[1]?.trim() || fallbackName || 'study-material';
+  const resolvedName = parseContentDispositionFileName(
+    res.headers.get('content-disposition') || '',
+    fallbackName
+  );
   const blob = await res.blob();
   triggerBlobDownload(blob, resolvedName);
 }
@@ -628,29 +675,8 @@ export async function fetchResourceFileBlob(
   fileKey: string,
   fallbackName: string
 ): Promise<FetchedResourceFileBlob> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new BackendValidationError('Not signed in.', 401);
-  }
-
   const requestUrl = `${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&stream=1`;
-  let token = await user.getIdToken();
-  let res = await fetch(requestUrl, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (res.status === 401) {
-    token = await user.getIdToken(true);
-    res = await fetch(requestUrl, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-  }
+  const res = await fetchResourceWithRetry(requestUrl);
 
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -661,9 +687,10 @@ export async function fetchResourceFileBlob(
     .split(';')[0]
     .trim()
     .toLowerCase();
-  const disposition = res.headers.get('content-disposition') || '';
-  const match = /filename="?([^"]+)"?/i.exec(disposition);
-  const resolvedName = match?.[1]?.trim() || fallbackName || 'study-material';
+  const resolvedName = parseContentDispositionFileName(
+    res.headers.get('content-disposition') || '',
+    fallbackName
+  );
   const blob = await res.blob();
   return {
     blob,

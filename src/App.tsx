@@ -103,7 +103,6 @@ import {
   updateUserLocationInDb,
   type LiveWorkspaceData,
 } from './lib/eduxFirestore';
-import { mergeStudyResources } from './utils/resourceMerge';
 import {
   canBroadcastOnlineStatus,
   PRESENCE_HEARTBEAT_MS,
@@ -600,10 +599,7 @@ export default function App() {
     };
   }, [authUser, expandedPostIds]);
 
-  const mergedResources = useMemo(
-    () => mergeStudyResources(liveResources, INITIAL_WORKSPACE_STATE.resources),
-    [liveResources]
-  );
+  const mergedResources = useMemo(() => liveResources, [liveResources]);
 
   const effectivePeers = useMemo(() => {
     void presenceNowMs;

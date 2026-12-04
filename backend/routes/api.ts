@@ -11,6 +11,8 @@ import {
 import { ApkReleaseStore, ApkUploadError } from '../lib/apkReleaseStore.ts';
 import { ApiErrorLogStore, sharedApiErrorLog } from '../lib/apiErrorLog.ts';
 import {
+  describeR2Failure,
+  isR2NotFoundError,
   parseResourceFileKey,
   ResourceFileStore,
   ResourceUploadError,
@@ -19,8 +21,8 @@ import { requireVerifiedAuth, type AuthenticatedRequest } from '../middleware/au
 import { createRateLimiter } from '../middleware/rateLimit.ts';
 import { enforceNoCacheApi, enforceStrictApiOrigin } from '../middleware/security.ts';
 
-const apkReleaseStore = new ApkReleaseStore({ r2Config: SERVER_CONFIG.r2 });
-const resourceFileStore = new ResourceFileStore({ r2Config: SERVER_CONFIG.r2 });
+const defaultApkReleaseStore = new ApkReleaseStore({ r2Config: SERVER_CONFIG.r2 });
+const defaultResourceFileStore = new ResourceFileStore({ r2Config: SERVER_CONFIG.r2 });
 const DOWNLOAD_TICKET_SECRET =
   SERVER_CONFIG.dataEncryptionKey || crypto.randomBytes(32).toString('hex');
 const DOWNLOAD_TICKET_TTL_MS = 90_000;
@@ -140,11 +142,21 @@ function sendWithEtag<T>(
 
 export interface CreateApiRouterOptions {
   errorLog?: ApiErrorLogStore;
+  resourceFileStore?: ResourceFileStore;
+  apkReleaseStore?: ApkReleaseStore;
+  authMiddleware?: RequestHandler;
+  requirePersistentR2?: boolean;
 }
 
 export function createApiRouter(options?: CreateApiRouterOptions): Router {
   const router = Router();
   const errorLog = options?.errorLog ?? sharedApiErrorLog;
+  const resourceFileStore = options?.resourceFileStore ?? defaultResourceFileStore;
+  const apkReleaseStore = options?.apkReleaseStore ?? defaultApkReleaseStore;
+  const authMiddleware = options?.authMiddleware ?? requireVerifiedAuth;
+  const requirePersistentR2 =
+    options?.requirePersistentR2 ??
+    Boolean(process.env.RENDER === 'true' || (SERVER_CONFIG.isProduction && SERVER_CONFIG.apiOnly));
 
   router.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const origJson = res.json.bind(res);
@@ -188,6 +200,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   router.get('/health', healthRateLimit, enforceNoCacheApi, (_req, res) => {
     res.status(200).json({
       status: 'ok',
+      storage: resourceFileStore.isR2Enabled ? 'r2' : 'local',
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     });
@@ -196,7 +209,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Verified session check (returns minimal auth status, never echoes secrets)
   router.get(
     '/v1/session',
-    requireVerifiedAuth,
+    authMiddleware,
     readRateLimit,
     enforceNoCacheApi,
     (req: AuthenticatedRequest, res) => {
@@ -214,7 +227,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Scoped AES-256 key derivation for private user workspace & tasks (never cached, zero secret exposure)
   router.get(
     '/v1/security/vault-keys',
-    requireVerifiedAuth,
+    authMiddleware,
     readRateLimit,
     enforceNoCacheApi,
     (req: AuthenticatedRequest, res) => {
@@ -235,7 +248,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Scoped AES-256 key derivation for 1:1 private scholar chat (verified participant-derived only)
   router.post(
     '/v1/security/chat-key',
-    requireVerifiedAuth,
+    authMiddleware,
     readRateLimit,
     enforceNoCacheApi,
     (req: AuthenticatedRequest, res) => {
@@ -262,14 +275,23 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
     }
   );
 
-  // Public Study Notes & Past Papers R2 upload (authenticated users; not encrypted to avoid wasted server load)
+  // Public Study Notes & Past Papers R2 upload (authenticated users; readable/downloadable by all verified users)
   router.post(
     '/v1/resources/upload',
-    requireVerifiedAuth,
+    authMiddleware,
     writeRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {
       const user = req.authUser!;
+      if (requirePersistentR2 && !resourceFileStore.isR2Enabled) {
+        req.resume();
+        const missing = SERVER_CONFIG.r2.missingFields?.join(', ') || 'R2 credentials';
+        res.status(503).json({
+          error: `Cloudflare R2 storage is not configured on the backend (${missing}). Please configure R2 environment variables on Render.`,
+        });
+        return;
+      }
+
       const rawFileName = decodeHeaderValue(req.headers['x-resource-filename']);
       const contentLengthHeader = req.headers['content-length'];
       const contentLength =
@@ -290,7 +312,9 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
           res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
           return;
         }
-        res.status(500).json({ error: 'Failed to store study material file.' });
+        const reason = describeR2Failure(err);
+        console.error('[R2 resource upload failed]', reason);
+        res.status(502).json({ error: reason });
       }
     }
   );
@@ -298,7 +322,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Issues a short-lived signed download link for native mobile/external browsers
   router.post(
     '/v1/resources/download-ticket',
-    requireVerifiedAuth,
+    authMiddleware,
     readRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {
@@ -329,7 +353,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
       next();
       return;
     }
-    void requireVerifiedAuth(req, res, next);
+    void authMiddleware(req, res, next);
   };
 
   const handleResourceDownload =
@@ -358,28 +382,43 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
         return;
       }
 
-      res.setHeader('Content-Type', target.contentType);
+      let stream;
+      let resolvedSizeBytes = target.sizeBytes;
+      let resolvedContentType = target.contentType;
+      try {
+        if (target.kind === 'r2-stream') {
+          const opened = await target.openStream();
+          stream = opened.stream;
+          if (opened.contentLength !== undefined) {
+            resolvedSizeBytes = opened.contentLength;
+          }
+        } else {
+          stream = fs.createReadStream(target.filePath);
+        }
+      } catch (err) {
+        if (!res.headersSent) {
+          if (err instanceof ResourceUploadError) {
+            res.status(err.status).json({ error: err.message });
+          } else if (isR2NotFoundError(err)) {
+            res.status(404).json({ error: 'Study file not found in cloud storage.' });
+          } else {
+            const reason = describeR2Failure(err);
+            console.error('[R2 resource download failed]', reason);
+            res.status(502).json({ error: reason });
+          }
+        }
+        return;
+      }
+
+      res.setHeader('Content-Type', resolvedContentType);
       res.setHeader(
         'Content-Disposition',
         `${wantsDownload ? 'attachment' : 'inline'}; filename="${target.fileName}"`
       );
-      if (target.sizeBytes !== undefined) {
-        res.setHeader('Content-Length', String(target.sizeBytes));
+      if (resolvedSizeBytes !== undefined) {
+        res.setHeader('Content-Length', String(resolvedSizeBytes));
       }
       res.setHeader('X-Content-Type-Options', 'nosniff');
-
-      let stream;
-      try {
-        stream =
-          target.kind === 'r2-stream'
-            ? await target.openStream()
-            : fs.createReadStream(target.filePath);
-      } catch {
-        if (!res.headersSent) {
-          res.status(404).json({ error: 'Study file not found.' });
-        }
-        return;
-      }
 
       stream.on('error', () => {
         if (!res.headersSent) {
@@ -396,7 +435,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
       stream.pipe(res);
     };
 
-  // Authenticated download / preview for uploaded study PDFs & notes
+  // Authenticated download / preview for uploaded study PDFs & notes (accessible to any verified user)
   router.get(
     '/v1/resources/file',
     readRateLimit,
@@ -417,7 +456,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Owner or admin deletion of uploaded study file from R2 / local storage
   router.delete(
     '/v1/resources/file',
-    requireVerifiedAuth,
+    authMiddleware,
     writeRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {
@@ -440,7 +479,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Cached & ETag-accelerated O/L & A/L curriculum catalog
   router.get(
     '/v1/catalog',
-    requireVerifiedAuth,
+    authMiddleware,
     readRateLimit,
     async (req: AuthenticatedRequest, res) => {
       const cached = await apiCache.getOrSet(
@@ -455,7 +494,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Cached & ETag-accelerated daily study affirmations
   router.get(
     '/v1/affirmations',
-    requireVerifiedAuth,
+    authMiddleware,
     readRateLimit,
     async (req: AuthenticatedRequest, res) => {
       const todayKey = new Date().toISOString().slice(0, 10);
@@ -471,7 +510,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Server-validated focus session bounds & anti-abuse rate check
   router.post(
     '/v1/focus/validate',
-    requireVerifiedAuth,
+    authMiddleware,
     writeRateLimit,
     enforceNoCacheApi,
     (req: AuthenticatedRequest, res) => {
@@ -707,14 +746,16 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
           res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
           return;
         }
-        res.status(500).json({ error: 'Failed to finalize uploaded APK release.' });
+        const reason = describeR2Failure(err);
+        console.error('[R2 APK upload complete failed]', reason);
+        res.status(502).json({ error: reason });
       }
     }
   );
 
   router.delete(
     '/v1/app-release/upload/:uploadId',
-    requireVerifiedAuth,
+    authMiddleware,
     writeRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {
@@ -732,7 +773,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Admin-only single-stream APK upload / replace (kept for small APKs or direct API uploads)
   router.post(
     '/v1/app-release',
-    requireVerifiedAuth,
+    authMiddleware,
     writeRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {
@@ -767,7 +808,9 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
           res.status(err.status === 499 ? 400 : err.status).json({ error: err.message });
           return;
         }
-        res.status(500).json({ error: 'Failed to store uploaded APK release.' });
+        const reason = describeR2Failure(err);
+        console.error('[R2 APK upload failed]', reason);
+        res.status(502).json({ error: reason });
       }
     }
   );
@@ -775,7 +818,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Admin-only APK deletion (verified Firebase Auth token + admin email required)
   router.delete(
     '/v1/app-release',
-    requireVerifiedAuth,
+    authMiddleware,
     writeRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {
@@ -796,7 +839,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
   // Admin-only bounded error/404 diagnostics & storage cleanup
   router.get(
     '/v1/admin/error-events',
-    requireVerifiedAuth,
+    authMiddleware,
     readRateLimit,
     enforceNoCacheApi,
     (req: AuthenticatedRequest, res) => {
@@ -821,7 +864,7 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
 
   router.delete(
     '/v1/admin/error-events',
-    requireVerifiedAuth,
+    authMiddleware,
     writeRateLimit,
     enforceNoCacheApi,
     async (req: AuthenticatedRequest, res) => {

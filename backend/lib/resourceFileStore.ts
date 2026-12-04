@@ -48,6 +48,12 @@ export interface ListedResourceFile {
   lastModified?: string;
 }
 
+export interface OpenedR2Stream {
+  stream: Readable;
+  contentLength?: number;
+  contentType?: string;
+}
+
 export type ResourceDownloadTarget =
   | {
       kind: 'redirect';
@@ -60,7 +66,7 @@ export type ResourceDownloadTarget =
       fileName: string;
       contentType: string;
       sizeBytes?: number;
-      openStream: () => Promise<Readable>;
+      openStream: () => Promise<OpenedR2Stream>;
     }
   | {
       kind: 'local-file';
@@ -69,6 +75,50 @@ export type ResourceDownloadTarget =
       contentType: string;
       sizeBytes: number;
     };
+
+export function isR2NotFoundError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+  return (
+    e.name === 'NoSuchKey' ||
+    e.name === 'NotFound' ||
+    e.Code === 'NoSuchKey' ||
+    e.$metadata?.httpStatusCode === 404
+  );
+}
+
+export function describeR2Failure(err: unknown): string {
+  if (!err || typeof err !== 'object') return 'Cloudflare R2 storage request failed.';
+  const e = err as {
+    name?: string;
+    Code?: string;
+    code?: string;
+    message?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  const code = e.Code || e.code || e.name || '';
+  if (code === 'NoSuchBucket') {
+    return 'Cloudflare R2 bucket was not found. Check R2_BUCKET_NAME on the server.';
+  }
+  if (
+    code === 'InvalidAccessKeyId' ||
+    code === 'SignatureDoesNotMatch' ||
+    code === 'AccessDenied' ||
+    e.$metadata?.httpStatusCode === 403
+  ) {
+    return 'Cloudflare R2 rejected access. Check R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and bucket permissions.';
+  }
+  if (code === 'ERR_TLS_CERT_ALTNAME_INVALID') {
+    return 'Cloudflare R2 TLS endpoint verification failed. Verify R2_ACCOUNT_ID.';
+  }
+  if (code === 'RequestTimeTooSkewed') {
+    return 'Cloudflare R2 rejected request timestamp skew.';
+  }
+  const msg = typeof e.message === 'string' ? e.message.trim().slice(0, 140) : '';
+  return msg
+    ? `Cloudflare R2 storage error${code ? ` (${code})` : ''}: ${msg}`
+    : 'Cloudflare R2 storage request failed.';
+}
 
 export class ResourceUploadError extends Error {
   readonly status: number;
@@ -169,11 +219,14 @@ export class ResourceFileStore {
     this.r2Config = r2Cfg;
 
     if (r2Cfg) {
+      const endpoint =
+        r2Cfg.endpoint?.trim() || `https://${r2Cfg.accountId}.r2.cloudflarestorage.com`;
       this.r2Client =
         options?.r2Client ??
         new S3Client({
           region: 'auto',
-          endpoint: `https://${r2Cfg.accountId}.r2.cloudflarestorage.com`,
+          endpoint,
+          forcePathStyle: true,
           credentials: {
             accessKeyId: r2Cfg.accessKeyId,
             secretAccessKey: r2Cfg.secretAccessKey,
@@ -338,25 +391,24 @@ export class ResourceFileStore {
     const sha256 = hash.digest('hex');
 
     if (this.r2Config && this.r2Client) {
-      const readStream = fs.createReadStream(tempPath);
       const disposition =
         ext === '.doc' || ext === '.docx'
           ? `attachment; filename="${fileName}"`
           : `inline; filename="${fileName}"`;
       try {
+        const bodyBuffer = await fsp.readFile(tempPath);
         await this.r2Client.send(
           new PutObjectCommand({
             Bucket: this.r2Config.bucketName,
             Key: fileKey,
-            Body: readStream,
-            ContentLength: totalBytes,
+            Body: bodyBuffer,
+            ContentLength: bodyBuffer.length,
             ContentType: contentType,
             ContentDisposition: disposition,
             CacheControl: 'public, max-age=86400',
           })
         );
       } finally {
-        readStream.destroy();
         await fsp.rm(tempPath, { force: true }).catch(() => undefined);
       }
     } else {
@@ -407,11 +459,21 @@ export class ResourceFileStore {
               Bucket: bucketName,
               Key: fileKey,
             })
-          )) as { Body?: Readable };
+          )) as { Body?: Readable; ContentLength?: number; ContentType?: string };
           if (!res?.Body) {
             throw new ResourceUploadError(404, 'Study file not found.');
           }
-          return res.Body;
+          return {
+            stream: res.Body,
+            contentLength:
+              typeof res.ContentLength === 'number' && Number.isFinite(res.ContentLength)
+                ? res.ContentLength
+                : undefined,
+            contentType:
+              typeof res.ContentType === 'string' && res.ContentType.trim()
+                ? res.ContentType.trim()
+                : undefined,
+          };
         },
       };
     }

@@ -233,11 +233,19 @@ class EduxApiClient {
         throw BackendValidationError('Not signed in.', 401);
       }
       res = await sendWithToken(token);
+    } else if (res.statusCode == 502 || res.statusCode == 503 || res.statusCode == 504) {
+      await warmBackendConnection();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      res = await sendWithToken(token);
     }
 
-    final decoded = res.body.isNotEmpty
-        ? (jsonDecode(res.body) as Map<String, dynamic>? ?? <String, dynamic>{})
-        : <String, dynamic>{};
+    Map<String, dynamic> decoded = <String, dynamic>{};
+    if (res.body.isNotEmpty) {
+      try {
+        final raw = jsonDecode(res.body);
+        if (raw is Map<String, dynamic>) decoded = raw;
+      } catch (_) {}
+    }
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
       final errMsg = decoded['error']?.toString() ?? 'Upload failed (${res.statusCode})';
@@ -286,6 +294,10 @@ class EduxApiClient {
       if (token == null || token.isEmpty) {
         throw BackendValidationError('Not signed in.', 401);
       }
+      res = await fetchFile(token);
+    } else if (res.statusCode == 502 || res.statusCode == 503 || res.statusCode == 504) {
+      await warmBackendConnection();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
       res = await fetchFile(token);
     }
 

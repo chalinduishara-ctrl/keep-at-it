@@ -10,10 +10,12 @@ interface FirebaseAppletConfig {
 export interface R2StorageConfig {
   enabled: boolean;
   accountId: string;
+  endpoint: string;
   bucketName: string;
   accessKeyId: string;
   secretAccessKey: string;
   publicBaseUrl: string;
+  missingFields?: string[];
 }
 
 function loadFirebaseProjectConfig(): FirebaseAppletConfig {
@@ -34,6 +36,18 @@ function loadFirebaseProjectConfig(): FirebaseAppletConfig {
   }
 }
 
+function stripOptionalQuotes(value: string | undefined): string {
+  const trimmed = (value ?? '').trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function parseAllowedOrigins(raw: string | undefined): Set<string> {
   const defaults = [
     'https://keep-atit.web.app',
@@ -42,7 +56,7 @@ function parseAllowedOrigins(raw: string | undefined): Set<string> {
   ];
   const entries = (raw ?? '')
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => stripOptionalQuotes(s))
     .filter(Boolean);
   const origins = new Set<string>();
   for (const item of [...defaults, ...entries]) {
@@ -55,21 +69,74 @@ function parseAllowedOrigins(raw: string | undefined): Set<string> {
   return origins;
 }
 
-export function parseR2StorageConfig(env: NodeJS.ProcessEnv = process.env): R2StorageConfig {
-  const rawAccountId = (env.R2_ACCOUNT_ID ?? '').trim();
-  const rawBucketName = (env.R2_BUCKET_NAME ?? '').trim();
-  const accessKeyId = (env.R2_ACCESS_KEY_ID ?? '').trim();
-  const secretAccessKey = (env.R2_SECRET_ACCESS_KEY ?? '').trim();
-  const rawPublicUrl = (env.R2_PUBLIC_BASE_URL ?? '').trim();
+function resolveR2AccountAndEndpoint(
+  rawAccountOrUrl: string,
+  rawEndpointUrl: string
+): { accountId: string; endpoint: string } {
+  const tryExtractFromHost = (candidate: string): { accountId: string; endpoint: string } => {
+    const cleaned = stripOptionalQuotes(candidate);
+    if (!cleaned) return { accountId: '', endpoint: '' };
 
-  const accountId = /^[a-f0-9]{16,64}$/i.test(rawAccountId) ? rawAccountId : '';
+    if (/^[a-f0-9]{16,64}$/i.test(cleaned)) {
+      return {
+        accountId: cleaned.toLowerCase(),
+        endpoint: `https://${cleaned.toLowerCase()}.r2.cloudflarestorage.com`,
+      };
+    }
+
+    const withScheme = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+    try {
+      const parsed = new URL(withScheme);
+      const host = parsed.hostname.toLowerCase();
+      const match = /^([a-f0-9]{16,64})(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com$/i.exec(
+        host
+      );
+      if (match) {
+        return {
+          accountId: match[1].toLowerCase(),
+          endpoint: `https://${host}`,
+        };
+      }
+    } catch {
+      // Fall through
+    }
+    return { accountId: '', endpoint: '' };
+  };
+
+  const fromAccount = tryExtractFromHost(rawAccountOrUrl);
+  const fromEndpoint = tryExtractFromHost(rawEndpointUrl);
+
+  const accountId = fromAccount.accountId || fromEndpoint.accountId;
+  const endpoint =
+    fromEndpoint.endpoint ||
+    fromAccount.endpoint ||
+    (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '');
+
+  return { accountId, endpoint };
+}
+
+export function parseR2StorageConfig(env: NodeJS.ProcessEnv = process.env): R2StorageConfig {
+  const rawAccountId = stripOptionalQuotes(env.R2_ACCOUNT_ID);
+  const rawEndpoint = stripOptionalQuotes(env.R2_ENDPOINT);
+  const rawBucketName = stripOptionalQuotes(env.R2_BUCKET_NAME).toLowerCase();
+  const accessKeyId = stripOptionalQuotes(env.R2_ACCESS_KEY_ID);
+  const secretAccessKey = stripOptionalQuotes(env.R2_SECRET_ACCESS_KEY);
+  const rawPublicUrl = stripOptionalQuotes(env.R2_PUBLIC_BASE_URL);
+
+  const { accountId, endpoint } = resolveR2AccountAndEndpoint(rawAccountId, rawEndpoint);
   const bucketName = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(rawBucketName) ? rawBucketName : '';
 
   let publicBaseUrl = '';
   if (rawPublicUrl) {
     try {
       const parsed = new URL(rawPublicUrl);
-      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+      const isPrivateS3Endpoint = parsed.hostname.toLowerCase().endsWith('.r2.cloudflarestorage.com');
+      if (
+        parsed.protocol === 'https:' &&
+        !parsed.username &&
+        !parsed.password &&
+        !isPrivateS3Endpoint
+      ) {
         publicBaseUrl = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
       }
     } catch {
@@ -77,15 +144,23 @@ export function parseR2StorageConfig(env: NodeJS.ProcessEnv = process.env): R2St
     }
   }
 
-  const enabled = Boolean(accountId && bucketName && accessKeyId && secretAccessKey);
+  const missingFields: string[] = [];
+  if (!accountId) missingFields.push('R2_ACCOUNT_ID');
+  if (!bucketName) missingFields.push('R2_BUCKET_NAME');
+  if (!accessKeyId) missingFields.push('R2_ACCESS_KEY_ID');
+  if (!secretAccessKey) missingFields.push('R2_SECRET_ACCESS_KEY');
+
+  const enabled = Boolean(accountId && endpoint && bucketName && accessKeyId && secretAccessKey);
 
   return {
     enabled,
     accountId,
+    endpoint,
     bucketName,
     accessKeyId,
     secretAccessKey,
     publicBaseUrl,
+    ...(missingFields.length > 0 ? { missingFields } : {}),
   };
 }
 

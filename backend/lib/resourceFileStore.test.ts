@@ -76,13 +76,21 @@ test('ResourceFileStore stores, retrieves redirect/stream, and deletes study PDF
   const mockR2Client = {
     async send(command: unknown) {
       if (command instanceof PutObjectCommand) {
-        const chunks: Buffer[] = [];
-        const stream = command.input.Body as Readable;
-        for await (const chunk of stream) {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        const rawBody = command.input.Body;
+        let bodyBuffer: Buffer;
+        if (Buffer.isBuffer(rawBody)) {
+          bodyBuffer = rawBody;
+        } else if (rawBody instanceof Uint8Array) {
+          bodyBuffer = Buffer.from(rawBody);
+        } else {
+          const chunks: Buffer[] = [];
+          for await (const chunk of rawBody as Readable) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+          bodyBuffer = Buffer.concat(chunks);
         }
         storedObjects.set(String(command.input.Key), {
-          body: Buffer.concat(chunks),
+          body: bodyBuffer,
           contentType: command.input.ContentType,
         });
         return {};
@@ -94,7 +102,7 @@ test('ResourceFileStore stores, retrieves redirect/stream, and deletes study PDF
           err.name = 'NoSuchKey';
           throw err;
         }
-        return { Body: Readable.from([found.body]) };
+        return { Body: Readable.from([found.body]), ContentLength: found.body.length };
       }
       if (command instanceof DeleteObjectCommand) {
         storedObjects.delete(String(command.input.Key));
@@ -109,7 +117,8 @@ test('ResourceFileStore stores, retrieves redirect/stream, and deletes study PDF
     storageDir: tempDir,
     r2Config: {
       enabled: true,
-      accountId: 'testacct123',
+      accountId: 'testacct1234567890',
+      endpoint: 'https://testacct1234567890.r2.cloudflarestorage.com',
       bucketName: 'do-atit',
       accessKeyId: 'testkey',
       secretAccessKey: 'testsecret',
@@ -144,10 +153,65 @@ test('ResourceFileStore stores, retrieves redirect/stream, and deletes study PDF
     });
     assert.ok(forcedStreamTarget);
     assert.equal(forcedStreamTarget.kind, 'r2-stream');
+    if (forcedStreamTarget.kind === 'r2-stream') {
+      const opened = await forcedStreamTarget.openStream();
+      assert.equal(opened.contentLength, fakePdf.length);
+      opened.stream.destroy();
+    }
 
     await store.deleteResourceFile(saved.fileKey);
     assert.equal(storedObjects.has(saved.fileKey), false);
   } finally {
     await fsp.rm(tempDir, { recursive: true, force: true });
   }
+});
+
+test('parseR2StorageConfig normalizes endpoints, quotes, and rejects private S3 URLs as public CDN', async () => {
+  const { parseR2StorageConfig } = await import('../config');
+  const { S3Client } = await import('@aws-sdk/client-s3');
+
+  const cfg = parseR2StorageConfig({
+    R2_ACCOUNT_ID: '"https://abcdef1234567890abcdef1234567890.r2.cloudflarestorage.com"',
+    R2_BUCKET_NAME: ' "Do-At-It" ',
+    R2_ACCESS_KEY_ID: "'access_123'",
+    R2_SECRET_ACCESS_KEY: 'secret_456',
+    R2_PUBLIC_BASE_URL: 'https://abcdef1234567890abcdef1234567890.r2.cloudflarestorage.com/do-at-it',
+  });
+
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.accountId, 'abcdef1234567890abcdef1234567890');
+  assert.equal(cfg.endpoint, 'https://abcdef1234567890abcdef1234567890.r2.cloudflarestorage.com');
+  assert.equal(cfg.bucketName, 'do-at-it');
+  assert.equal(cfg.accessKeyId, 'access_123');
+  assert.equal(cfg.secretAccessKey, 'secret_456');
+  assert.equal(cfg.publicBaseUrl, '');
+
+  const store = new ResourceFileStore({ r2Config: cfg });
+  const internalClient = (store as unknown as { r2Client: InstanceType<typeof S3Client> }).r2Client;
+  let resolvedHostname = '';
+  let resolvedPath = '';
+  internalClient.middlewareStack.add(
+    (next) => async (args) => {
+      const req = args.request as { hostname: string; path: string };
+      resolvedHostname = req.hostname;
+      resolvedPath = req.path;
+      throw new Error('stop-before-network');
+    },
+    { step: 'finalizeRequest' }
+  );
+
+  await assert.rejects(
+    () =>
+      internalClient.send(
+        new PutObjectCommand({
+          Bucket: cfg.bucketName,
+          Key: 'study-resources/u1/sample.pdf',
+          Body: Buffer.from('%PDF-1.7'),
+        })
+      ),
+    /stop-before-network/
+  );
+
+  assert.equal(resolvedHostname, 'abcdef1234567890abcdef1234567890.r2.cloudflarestorage.com');
+  assert.equal(resolvedPath, '/do-at-it/study-resources/u1/sample.pdf');
 });

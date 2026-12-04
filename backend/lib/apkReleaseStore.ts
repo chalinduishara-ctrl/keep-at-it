@@ -236,11 +236,14 @@ export class ApkReleaseStore {
     this.r2Config = r2Cfg;
 
     if (r2Cfg) {
+      const endpoint =
+        r2Cfg.endpoint?.trim() || `https://${r2Cfg.accountId}.r2.cloudflarestorage.com`;
       this.r2Client =
         options.r2Client ??
         new S3Client({
           region: 'auto',
-          endpoint: `https://${r2Cfg.accountId}.r2.cloudflarestorage.com`,
+          endpoint,
+          forcePathStyle: true,
           credentials: {
             accessKeyId: r2Cfg.accessKeyId,
             secretAccessKey: r2Cfg.secretAccessKey,

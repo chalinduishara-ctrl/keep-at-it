@@ -1,15 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INITIAL_WORKSPACE_STATE } from '../data/seedData';
+import type { StudyResource } from '../types/edux';
 import { searchWorkspaceItems } from './quickSearch';
 
+const SAMPLE_RESOURCES: StudyResource[] = [
+  {
+    id: 'res_sample_phy',
+    level: 'al',
+    subjectId: 'al_physics',
+    subjectName: 'Physics',
+    category: 'notes',
+    title: 'Physics Rotational Dynamics Summary',
+    summary: 'Moment of inertia and torque notes',
+    content: 'τ = Iα',
+    uploadedBy: 'Do at it Community',
+    ownerId: 'user-1',
+    createdAt: '2026-12-01T10:00:00Z',
+    fileType: 'PDF Note',
+  },
+];
+
 test('searchWorkspaceItems returns empty array for blank query', () => {
-  const results = searchWorkspaceItems('   ', INITIAL_WORKSPACE_STATE.resources, INITIAL_WORKSPACE_STATE.tasks);
+  const results = searchWorkspaceItems('   ', SAMPLE_RESOURCES, INITIAL_WORKSPACE_STATE.tasks);
   assert.deepEqual(results, []);
 });
 
 test('searchWorkspaceItems finds matching tools, subjects, and resources', () => {
-  const results = searchWorkspaceItems('physics', INITIAL_WORKSPACE_STATE.resources, INITIAL_WORKSPACE_STATE.tasks, 10);
+  const results = searchWorkspaceItems('physics', SAMPLE_RESOURCES, INITIAL_WORKSPACE_STATE.tasks, 10);
   assert.ok(results.length > 0);
   const subjectMatch = results.find((r) => r.kind === 'subject' && r.title.includes('Physics'));
   assert.ok(subjectMatch);
