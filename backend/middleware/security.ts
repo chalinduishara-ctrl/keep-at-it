@@ -29,6 +29,8 @@ function normalizeHostHeader(value: string | string[] | undefined): string {
 }
 
 const FIREBASE_PREVIEW_ORIGIN_PATTERN = /^https:\/\/keep-atit--[a-z0-9-]{1,40}\.web\.app$/i;
+const AI_STUDIO_APPLET_ORIGIN_PATTERN =
+  /^https:\/\/ais-(?:dev|pre)-v6k3ni7dazzogsnqyyzksu(?:-[a-z0-9-]+)?\.[a-z0-9-]+\.run\.app$/i;
 const LOCAL_DEV_ORIGIN_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
 
 /**
@@ -66,6 +68,7 @@ export function enforceStrictApiOrigin(
     allowedHosts.has(originHost) ||
     SERVER_CONFIG.allowedOrigins.has(normalizedOrigin) ||
     FIREBASE_PREVIEW_ORIGIN_PATTERN.test(normalizedOrigin) ||
+    AI_STUDIO_APPLET_ORIGIN_PATTERN.test(normalizedOrigin) ||
     LOCAL_DEV_ORIGIN_PATTERN.test(normalizedOrigin);
 
   if (!isExplicitAllowed) {

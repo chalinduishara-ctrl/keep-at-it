@@ -283,4 +283,22 @@ test('Render/production mode rejects uploads cleanly when R2 is unconfigured and
     const body = (await uploadRes.json()) as { error: string };
     assert.match(body.error, /R2_BUCKET_NAME/);
   });
+
+  await withApiServer({ r2Enabled: true }, async (baseUrl) => {
+    const aiStudioOrigin =
+      'https://ais-dev-v6k3ni7dazzogsnqyyzksu-71312050819.asia-east1.run.app';
+    const missingRes = await fetch(
+      `${baseUrl}/api/v1/resources/file?key=${encodeURIComponent('study-resources/u1/missing.pdf')}&download=1`,
+      {
+        headers: {
+          Origin: aiStudioOrigin,
+          Authorization: 'Bearer user-student',
+        },
+      }
+    );
+    assert.equal(missingRes.status, 404);
+    assert.equal(missingRes.headers.get('access-control-allow-origin'), aiStudioOrigin);
+    const body = (await missingRes.json()) as { error: string };
+    assert.match(body.error, /R2 cloud storage/);
+  });
 });

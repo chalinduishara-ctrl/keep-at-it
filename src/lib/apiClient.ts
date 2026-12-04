@@ -44,19 +44,87 @@ export class BackendValidationError extends Error {
   }
 }
 
-function resolveApiBaseUrl(): string {
-  const configured = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
+const RENDER_BACKEND_URL = 'https://keep-at-it.onrender.com';
+const FIREBASE_HOST_PATTERN =
+  /^(?:keep-atit\.(?:web\.app|firebaseapp\.com)|keep-atit--[a-z0-9-]{1,40}\.web\.app)$/i;
+const AI_STUDIO_PREVIEW_HOST_PATTERN = /^ais-(?:dev|pre)-[a-z0-9.-]+\.run\.app$/i;
+
+export function normalizeApiBaseUrl(raw?: string): string {
+  let cleaned = (raw ?? '').trim().replace(/\/+$/, '');
+  if (cleaned.toLowerCase().endsWith('/api')) {
+    cleaned = cleaned.slice(0, -4);
+  }
+  return cleaned;
+}
+
+export function isAiStudioPreviewHost(hostname?: string): boolean {
+  return AI_STUDIO_PREVIEW_HOST_PATTERN.test((hostname ?? '').trim());
+}
+
+export function resolveApiBaseUrlForHost(hostname?: string, configuredEnv?: string): string {
+  const configured = normalizeApiBaseUrl(configuredEnv);
   if (configured) return configured;
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname.toLowerCase();
-    if (host === 'keep-atit.web.app' || host === 'keep-atit.firebaseapp.com') {
-      return 'https://keep-at-it.onrender.com';
-    }
+  const host = (hostname ?? '').trim().toLowerCase();
+  if (FIREBASE_HOST_PATTERN.test(host)) {
+    return RENDER_BACKEND_URL;
   }
   return '';
 }
 
-const API_BASE_URL = resolveApiBaseUrl();
+function readConfiguredViteApiBaseUrl(): string {
+  try {
+    return (
+      (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ?? ''
+    );
+  } catch {
+    return '';
+  }
+}
+
+const API_BASE_URL = resolveApiBaseUrlForHost(
+  typeof window !== 'undefined' ? window.location.hostname : '',
+  readConfiguredViteApiBaseUrl()
+);
+
+let cachedAiStudioBaseUrl: string | null = null;
+let cachedAiStudioBaseExpiry = 0;
+let aiStudioProbePromise: Promise<string> | null = null;
+
+async function resolveActiveApiBaseUrl(): Promise<string> {
+  if (API_BASE_URL) return API_BASE_URL;
+  if (typeof window === 'undefined' || !isAiStudioPreviewHost(window.location.hostname)) {
+    return '';
+  }
+  const now = Date.now();
+  if (cachedAiStudioBaseUrl !== null && now < cachedAiStudioBaseExpiry) {
+    return cachedAiStudioBaseUrl;
+  }
+  if (aiStudioProbePromise) return aiStudioProbePromise;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4_500);
+  aiStudioProbePromise = fetch(`${RENDER_BACKEND_URL}/api/health`, {
+    method: 'GET',
+    signal: controller.signal,
+  })
+    .then(async (res) => {
+      if (!res.ok) return '';
+      const data = (await res.json().catch(() => ({}))) as { storage?: string };
+      return data.storage === 'r2' ? RENDER_BACKEND_URL : '';
+    })
+    .catch(() => '')
+    .finally(() => {
+      clearTimeout(timer);
+    })
+    .then((resolved) => {
+      cachedAiStudioBaseUrl = resolved;
+      cachedAiStudioBaseExpiry = Date.now() + (resolved ? 5 * 60_000 : 30_000);
+      aiStudioProbePromise = null;
+      return resolved;
+    });
+
+  return aiStudioProbePromise;
+}
 
 let warmupPromise: Promise<void> | null = null;
 
@@ -68,10 +136,13 @@ export function warmBackendConnection(): Promise<void> {
   if (warmupPromise) return warmupPromise;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45_000);
-  warmupPromise = fetch(`${API_BASE_URL}/api/health`, {
-    method: 'GET',
-    signal: controller.signal,
-  })
+  warmupPromise = resolveActiveApiBaseUrl()
+    .then((baseUrl) =>
+      fetch(`${baseUrl}/api/health`, {
+        method: 'GET',
+        signal: controller.signal,
+      })
+    )
     .then(() => undefined)
     .catch(() => undefined)
     .finally(() => {
@@ -97,7 +168,8 @@ async function fetchWithAuth<T>(
     throw new BackendValidationError('Not signed in.', 401);
   }
 
-  const url = `${API_BASE_URL}${path}`;
+  const activeBaseUrl = await resolveActiveApiBaseUrl();
+  const url = `${activeBaseUrl}${path}`;
   const token = await user.getIdToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -154,8 +226,8 @@ async function fetchWithAuth<T>(
       );
     }
     throw new BackendValidationError(
-      API_BASE_URL
-        ? `Unable to reach backend server (${API_BASE_URL}). Please check your connection and try again.`
+      activeBaseUrl
+        ? `Unable to reach backend server (${activeBaseUrl}). Please check your connection and try again.`
         : 'Unable to reach the backend server. Please check your connection and try again.',
       0
     );
@@ -187,23 +259,25 @@ export function validateFocusSessionOnBackend(
 }
 
 export function getAppReleaseDownloadUrl(): string {
-  return `${API_BASE_URL}/api/v1/app-release/download`;
+  const baseUrl = cachedAiStudioBaseUrl || API_BASE_URL;
+  return `${baseUrl}/api/v1/app-release/download`;
 }
 
 export async function fetchAppReleaseStatus(): Promise<AppReleaseStatusResponse> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45_000);
+  const activeBaseUrl = await resolveActiveApiBaseUrl();
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/app-release`, {
+    const res = await fetch(`${activeBaseUrl}/api/v1/app-release`, {
       method: 'GET',
       cache: 'no-store',
       signal: controller.signal,
     });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (res.status === 404 && API_BASE_URL) {
+      if (res.status === 404 && activeBaseUrl) {
         throw new BackendValidationError(
-          `The APK release service on ${API_BASE_URL} is running an older backend build (404). Please redeploy the backend server.`,
+          `The APK release service on ${activeBaseUrl} is running an older backend build (404). Please redeploy the backend server.`,
           404
         );
       }
@@ -224,8 +298,8 @@ export async function fetchAppReleaseStatus(): Promise<AppReleaseStatusResponse>
       );
     }
     throw new BackendValidationError(
-      API_BASE_URL
-        ? `Unable to reach backend server (${API_BASE_URL}). Please try again.`
+      activeBaseUrl
+        ? `Unable to reach backend server (${activeBaseUrl}). Please try again.`
         : 'Unable to reach backend server. Please try again.',
       0
     );
@@ -318,6 +392,7 @@ export async function uploadAppReleaseApk(
     throw new BackendValidationError('APK file exceeds the 150 MB upload limit.', 413);
   }
 
+  const activeBaseUrl = await resolveActiveApiBaseUrl();
   const totalChunks = Math.ceil(file.size / DEFAULT_APK_CHUNK_BYTES);
   let uploadId = '';
 
@@ -341,8 +416,8 @@ export async function uploadAppReleaseApk(
   } catch (err) {
     if (err instanceof BackendValidationError && err.status === 404) {
       throw new BackendValidationError(
-        API_BASE_URL
-          ? `The APK upload service on ${API_BASE_URL} does not have the latest upload routes deployed (404). Please redeploy the backend server.`
+        activeBaseUrl
+          ? `The APK upload service on ${activeBaseUrl} does not have the latest upload routes deployed (404). Please redeploy the backend server.`
           : 'APK upload endpoint was not found on the server (404). Please restart or redeploy the backend.',
         404
       );
@@ -358,7 +433,7 @@ export async function uploadAppReleaseApk(
       const start = chunkIndex * DEFAULT_APK_CHUNK_BYTES;
       const end = Math.min(file.size, start + DEFAULT_APK_CHUNK_BYTES);
       const chunkBlob = file.slice(start, end);
-      const chunkUrl = `${API_BASE_URL}/api/v1/app-release/upload/${encodeURIComponent(uploadId)}/chunk/${chunkIndex}`;
+      const chunkUrl = `${activeBaseUrl}/api/v1/app-release/upload/${encodeURIComponent(uploadId)}/chunk/${chunkIndex}`;
 
       try {
         await sendChunkUploadXhr(
@@ -550,7 +625,8 @@ export async function uploadResourceFile(
     throw new BackendValidationError('Study file exceeds the 25 MB upload limit.', 413);
   }
 
-  const url = `${API_BASE_URL}/api/v1/resources/upload`;
+  const activeBaseUrl = await resolveActiveApiBaseUrl();
+  const url = `${activeBaseUrl}/api/v1/resources/upload`;
   let token = await user.getIdToken();
 
   try {
@@ -633,7 +709,8 @@ async function fetchResourceWithRetry(requestUrl: string): Promise<Response> {
 }
 
 export async function downloadResourceFile(fileKey: string, fallbackName: string): Promise<void> {
-  const requestUrl = `${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&download=1`;
+  const activeBaseUrl = await resolveActiveApiBaseUrl();
+  const requestUrl = `${activeBaseUrl}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&download=1`;
   const res = await fetchResourceWithRetry(requestUrl);
 
   if (!res.ok) {
@@ -675,7 +752,8 @@ export async function fetchResourceFileBlob(
   fileKey: string,
   fallbackName: string
 ): Promise<FetchedResourceFileBlob> {
-  const requestUrl = `${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&stream=1`;
+  const activeBaseUrl = await resolveActiveApiBaseUrl();
+  const requestUrl = `${activeBaseUrl}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&stream=1`;
   const res = await fetchResourceWithRetry(requestUrl);
 
   if (!res.ok) {

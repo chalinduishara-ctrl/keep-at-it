@@ -373,7 +373,11 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
         forceStream: wantsStream,
       });
       if (!target) {
-        res.status(404).json({ error: 'Study file not found.' });
+        res.status(404).json({
+          error: resourceFileStore.isR2Enabled
+            ? 'Study file not found in R2 cloud storage. If it was uploaded from a local preview before R2 sync was active, please re-upload it from the live app.'
+            : 'Study file not found.',
+        });
         return;
       }
 
@@ -400,7 +404,10 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
           if (err instanceof ResourceUploadError) {
             res.status(err.status).json({ error: err.message });
           } else if (isR2NotFoundError(err)) {
-            res.status(404).json({ error: 'Study file not found in cloud storage.' });
+            res.status(404).json({
+              error:
+                'Study file not found in R2 cloud storage. If it was uploaded from a local preview before R2 sync was active, please re-upload it from the live app.',
+            });
           } else {
             const reason = describeR2Failure(err);
             console.error('[R2 resource download failed]', reason);

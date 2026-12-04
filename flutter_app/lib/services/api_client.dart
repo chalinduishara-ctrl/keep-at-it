@@ -55,10 +55,20 @@ class ResourceDownloadResolution {
 }
 
 class EduxApiClient {
-  static const String baseUrl = String.fromEnvironment(
+  static const String _rawBaseUrl = String.fromEnvironment(
     'DO_AT_IT_API_BASE_URL',
     defaultValue: 'https://keep-at-it.onrender.com',
   );
+
+  static String normalizeBaseUrl(String raw) {
+    var trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.toLowerCase().endsWith('/api')) {
+      trimmed = trimmed.substring(0, trimmed.length - 4);
+    }
+    return trimmed;
+  }
+
+  static String get baseUrl => normalizeBaseUrl(_rawBaseUrl);
 
   static String normalizeDownloadFileName(String rawName, String contentType) {
     final cleaned = rawName
