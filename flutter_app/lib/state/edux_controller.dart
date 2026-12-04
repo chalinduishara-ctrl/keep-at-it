@@ -106,7 +106,18 @@ class EduxController extends ChangeNotifier with WidgetsBindingObserver {
         profile.email.isNotEmpty ? profile.email : _authUser?.email,
       );
 
-  List<StudyResource> get mergedResources => _liveResources;
+  List<StudyResource> get mergedResources {
+    final byId = <String, StudyResource>{};
+    for (final r in seedResources) {
+      if (r.id.isNotEmpty) byId[r.id] = r;
+    }
+    for (final r in _liveResources) {
+      if (r.id.isNotEmpty) byId[r.id] = r;
+    }
+    final merged = byId.values.toList();
+    merged.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return merged;
+  }
 
   List<ChatThread> get enrichedChats {
     final peerById = {for (final p in peers) p.uid: p};

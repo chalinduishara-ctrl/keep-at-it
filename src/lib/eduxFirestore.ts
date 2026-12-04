@@ -576,7 +576,7 @@ export function subscribeResources(onChange: (resources: StudyResource[]) => voi
   const q = query(
     collection(db, path),
     where('level', 'in', ['ol', 'al']),
-    limit(100)
+    limit(250)
   );
   return onSnapshot(
     q,

@@ -67,6 +67,22 @@ export function shouldShowExamModeSelector(age: number | null | undefined, level
   return inferGradeForLevel(age, 'ol') >= 11;
 }
 
+export function hasSubjectExamPapers(
+  resources: readonly StudyResource[],
+  level: StudyLevel,
+  subjectId: string | undefined
+): boolean {
+  if (!subjectId) return false;
+  return resources.some(
+    (item) =>
+      item.level === level &&
+      item.category === 'papers' &&
+      item.subjectId === subjectId &&
+      item.fileType !== 'Term Test' &&
+      item.grade === undefined
+  );
+}
+
 export function filterResourcesByTermSlot(
   resources: readonly StudyResource[],
   level: StudyLevel,

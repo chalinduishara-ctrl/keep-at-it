@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -628,11 +629,11 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
     });
   }
 
-  Future<void> _downloadResource(
+  Future<String?> _downloadResource(
     StudyResource res, {
     void Function(String msg)? onModalError,
   }) async {
-    if (_downloadingId == res.id) return;
+    if (_downloadingId == res.id) return _downloadedPaths[res.id];
 
     final granted = await ResourceDownloader.ensureStorageAccess(context);
     if (!granted) {
@@ -645,10 +646,10 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
           const SnackBar(content: Text(deniedMsg)),
         );
       }
-      return;
+      return null;
     }
 
-    if (!mounted) return;
+    if (!mounted) return null;
     setState(() => _downloadingId = res.id);
     try {
       final fileKey = EduxFirestoreService.extractResourceAttachmentKey(res.content);
@@ -676,14 +677,14 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
         mimeType = 'text/plain';
       }
 
-      if (!mounted) return;
+      if (!mounted) return null;
       final saved = await ResourceDownloader.saveBytesToDevice(
         context: context,
         bytes: bytes,
         fileName: targetFileName,
         mimeType: mimeType,
       );
-      if (saved.cancelled) return;
+      if (saved.cancelled) return null;
 
       if (saved.filePath != null && saved.filePath!.isNotEmpty) {
         _downloadedPaths[res.id] = saved.filePath!;
@@ -709,6 +710,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
           ),
         );
       }
+      return saved.filePath;
     } catch (err) {
       final msg = err.toString().replaceFirst('Exception: ', '');
       if (onModalError != null) {
@@ -716,6 +718,7 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
+      return null;
     } finally {
       if (mounted) setState(() => _downloadingId = null);
     }
@@ -811,13 +814,31 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                 spacing: 10,
                 runSpacing: 8,
                 children: [
-                  if (_downloadedPaths[res.id] != null)
-                    EduxSecondaryButton(
-                      onPressed: () {
-                        ResourceDownloader.openSavedFile(_downloadedPaths[res.id]!);
-                      },
-                      icon: Icons.folder_open_rounded,
-                      label: 'Open Saved File',
+                  if (!kIsWeb && hasAttachment)
+                    EduxPrimaryButton(
+                      onPressed: isDownloading
+                          ? null
+                          : () async {
+                              setModalState(() => modalDownloadError = '');
+                              var path = _downloadedPaths[res.id];
+                              if (path == null) {
+                                path = await _downloadResource(
+                                  res,
+                                  onModalError: (msg) =>
+                                      setModalState(() => modalDownloadError = msg),
+                                );
+                                if (ctx.mounted) setModalState(() {});
+                              }
+                              if (path != null) {
+                                await ResourceDownloader.openSavedFile(path);
+                              }
+                            },
+                      icon: isDownloading
+                          ? Icons.hourglass_top_rounded
+                          : Icons.picture_as_pdf_rounded,
+                      label: isDownloading
+                          ? 'Opening...'
+                          : (_downloadedPaths[res.id] != null ? 'Open File' : 'View File'),
                     ),
                   EduxSecondaryButton(
                     onPressed: isDownloading
@@ -849,10 +870,16 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                     icon: isCopied ? Icons.check_rounded : Icons.copy_rounded,
                     label: isCopied ? 'Copied' : 'Copy Notes',
                   ),
-                  EduxPrimaryButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    label: 'Done',
-                  ),
+                  if (!kIsWeb && hasAttachment)
+                    EduxSecondaryButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      label: 'Done',
+                    )
+                  else
+                    EduxPrimaryButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      label: 'Done',
+                    ),
                 ],
               ),
             ],
@@ -918,8 +945,12 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
           )
         : widget.resources.where((item) {
             if (item.level != _level) return false;
-            if (item.category != _category) return false;
-            if (_selectedSubject != null && item.subjectId != _selectedSubject!.id) return false;
+            if (_selectedSubject != null) {
+              if (item.category != _category) return false;
+              if (item.subjectId != _selectedSubject!.id) return false;
+            } else if (q.isEmpty && item.category != _category) {
+              return false;
+            }
             if (q.isNotEmpty) {
               final gradeTermLabel = (item.grade != null && item.term != null)
                   ? 'grade ${item.grade} ${formatTermLabel(item.term!)}'.toLowerCase()
@@ -928,10 +959,16 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                   item.subjectName.toLowerCase().contains(q) ||
                   item.summary.toLowerCase().contains(q) ||
                   item.fileType.toLowerCase().contains(q) ||
+                  (item.fileName ?? '').toLowerCase().contains(q) ||
                   gradeTermLabel.contains(q);
             }
             return true;
           }).toList();
+
+    final communityHighlights = widget.resources
+        .where((item) => item.level == _level && !item.id.startsWith('res-'))
+        .take(12)
+        .toList();
 
     final filteredBookmarks = q.isEmpty
         ? widget.bookmarks
@@ -947,7 +984,10 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
         ? [...defaultTermGrades, ...additionalTermGrades]
         : defaultTermGrades;
     final ageDerivedGrade = widget.userAge != null ? inferSchoolGradeFromAge(widget.userAge) : null;
-    final showExamSelector = shouldShowExamModeSelector(widget.userAge, _level) || _paperMode == PaperMode.exam;
+    final showExamSelector = shouldShowExamModeSelector(widget.userAge, _level) ||
+        _paperMode == PaperMode.exam ||
+        (_selectedSubject != null &&
+            hasSubjectExamPapers(widget.resources, _level, _selectedSubject!.id));
 
     final inTermOverview = !_showLinksPanel &&
         _selectedSubject != null &&
@@ -1563,6 +1603,172 @@ class _AcademicLibraryScreenState extends State<AcademicLibraryScreen> {
                 );
               },
             ),
+            if (communityHighlights.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Text(
+                'Community Shared Notes & Papers (${communityHighlights.length})',
+                style: EduxText.display(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? EduxColors.slate200 : EduxColors.slate700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Open-access uploads shared across all ${_level == StudyLevel.al ? 'A/L' : 'O/L'} scholars for viewing and downloading.',
+                style: EduxText.body(
+                  fontSize: 12,
+                  color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ...communityHighlights.map((item) {
+                final isOwner = item.ownerId == widget.currentUserId;
+                final hasAttachment =
+                    EduxFirestoreService.extractResourceAttachmentKey(item.content) != null;
+                final isDownloading = _downloadingId == item.id;
+                final dateStr = DateTime.tryParse(item.createdAt) != null
+                    ? DateFormat.yMMMd().format(DateTime.parse(item.createdAt))
+                    : '';
+                final slotMeta = (item.grade != null && item.term != null)
+                    ? ' · Grade ${item.grade} · ${formatTermLabel(item.term!)}'
+                    : '';
+                final catLabel =
+                    item.category == ResourceCategory.papers ? 'Papers' : 'Notes';
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: GlassSurface(
+                    borderRadius: 20,
+                    padding: EdgeInsets.all(cardPad),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '${item.subjectName} · $catLabel · ${item.fileType}$slotMeta',
+                                overflow: TextOverflow.ellipsis,
+                                style: EduxText.body(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? EduxColors.sky300 : EduxColors.sky700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              dateStr,
+                              style: EduxText.mono(
+                                fontSize: 11,
+                                color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.title,
+                          style: EduxText.display(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : EduxColors.slate900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.summary,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: EduxText.body(
+                            fontSize: 13,
+                            color: isDark ? EduxColors.slate300 : EduxColors.slate600,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: math.max(160.0, screenW - 80),
+                              ),
+                              child: Text(
+                                item.fileName ?? 'Open Study Library',
+                                overflow: TextOverflow.ellipsis,
+                                style: EduxText.body(
+                                  fontSize: 12,
+                                  color: isDark ? EduxColors.slate400 : EduxColors.slate500,
+                                ),
+                              ),
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if ((isOwner || widget.isAdmin) && !item.id.startsWith('res-'))
+                                  _confirmDeleteId == item.id
+                                      ? Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            TextButton(
+                                              onPressed: () {
+                                                widget.onDeleteResource(item.id);
+                                                setState(() => _confirmDeleteId = null);
+                                              },
+                                              child: Text(
+                                                'Confirm',
+                                                style: TextStyle(
+                                                  color: isDark
+                                                      ? EduxColors.rose400
+                                                      : EduxColors.rose600,
+                                                ),
+                                              ),
+                                            ),
+                                            TextButton(
+                                              onPressed: () =>
+                                                  setState(() => _confirmDeleteId = null),
+                                              child: const Text('Cancel'),
+                                            ),
+                                          ],
+                                        )
+                                      : IconButton(
+                                          onPressed: () =>
+                                              setState(() => _confirmDeleteId = item.id),
+                                          icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                        ),
+                                EduxSecondaryButton(
+                                  onPressed: isDownloading
+                                      ? null
+                                      : () => _downloadResource(item),
+                                  icon: isDownloading
+                                      ? Icons.hourglass_top_rounded
+                                      : Icons.download_rounded,
+                                  label: isDownloading
+                                      ? 'Saving...'
+                                      : (hasAttachment ? 'Download' : 'Save Note'),
+                                  height: 40,
+                                ),
+                                EduxPrimaryButton(
+                                  onPressed: () => _openReader(item),
+                                  label: 'Read Material',
+                                  height: 40,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
           ],
 
           // Term Test vs Exam Mode Selector (inside a selected subject's Papers tab)

@@ -208,11 +208,11 @@ class SmartTimetableWizardDialog {
                               borderRadius: BorderRadius.circular(16),
                               color: isDark
                                   ? EduxColors.amber600.withOpacity(0.12)
-                                  : const Color(0xFFFFFBEB),
+                                  : EduxColors.amber50,
                               border: Border.all(
                                 color: isDark
                                     ? EduxColors.amber400.withOpacity(0.30)
-                                    : const Color(0xFFFDE68A),
+                                    : EduxColors.amber200,
                               ),
                             ),
                             child: Column(
@@ -224,8 +224,8 @@ class SmartTimetableWizardDialog {
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                     color: isDark
-                                        ? const Color(0xFFFEF3C7)
-                                        : const Color(0xFF78350F),
+                                        ? EduxColors.amber100
+                                        : EduxColors.amber900,
                                   ),
                                 ),
                                 const SizedBox(height: 10),
@@ -419,11 +419,11 @@ class SmartTimetableWizardDialog {
                               borderRadius: BorderRadius.circular(16),
                               color: isDark
                                   ? EduxColors.indigo600.withOpacity(0.12)
-                                  : const Color(0xFFEEF2FF),
+                                  : EduxColors.indigo50,
                               border: Border.all(
                                 color: isDark
                                     ? EduxColors.indigo500.withOpacity(0.30)
-                                    : const Color(0xFFC7D2FE),
+                                    : EduxColors.indigo200,
                               ),
                             ),
                             child: Column(

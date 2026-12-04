@@ -343,8 +343,10 @@ export function createApiRouter(options?: CreateApiRouterOptions): Router {
           : explicitDownload === '0' || explicitDownload === 'false'
             ? false
             : defaultForceDownload;
+      const wantsStream =
+        wantsDownload || req.query.stream === '1' || req.query.stream === 'true';
       const target = await resourceFileStore.getDownloadTarget(rawKey, {
-        forceStream: wantsDownload,
+        forceStream: wantsStream,
       });
       if (!target) {
         res.status(404).json({ error: 'Study file not found.' });

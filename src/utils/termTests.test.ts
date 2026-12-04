@@ -7,6 +7,7 @@ import {
   formatTermLabel,
   getAdditionalTermTestGrades,
   getDefaultTermTestGrades,
+  hasSubjectExamPapers,
   inferGradeForLevel,
   inferSchoolGradeFromAge,
   shouldShowExamModeSelector,
@@ -113,4 +114,43 @@ test('filterResourcesByTermSlot and filterSubjectPapersByMode isolate term vs ex
   assert.equal(examOnly.length, 1);
   assert.equal(examOnly[0]?.id, 'ex1');
 });
+
+test('hasSubjectExamPapers detects uploaded exam/past papers for any grade', () => {
+  const papers: StudyResource[] = [
+    {
+      id: 'ol_term',
+      level: 'ol',
+      subjectId: 'ol_science',
+      subjectName: 'Science',
+      category: 'papers',
+      title: 'Grade 10 Term 1 Science',
+      summary: 'Term test',
+      content: 'Q1',
+      uploadedBy: 'Do at it Community',
+      ownerId: 'user-1',
+      createdAt: '2026-12-01T00:00:00Z',
+      fileType: 'Term Test',
+      grade: 10,
+      term: 1,
+    },
+    {
+      id: 'ol_exam_uploaded',
+      level: 'ol',
+      subjectId: 'ol_maths',
+      subjectName: 'Mathematics',
+      category: 'papers',
+      title: '2024 O/L Maths Past Paper PDF',
+      summary: 'Uploaded past paper',
+      content: '[[edux_file:res_file]]',
+      uploadedBy: 'Do at it Community',
+      ownerId: 'user-2',
+      createdAt: '2026-12-02T00:00:00Z',
+      fileType: 'Past Paper',
+    },
+  ];
+  assert.equal(hasSubjectExamPapers(papers, 'ol', 'ol_science'), false);
+  assert.equal(hasSubjectExamPapers(papers, 'ol', 'ol_maths'), true);
+  assert.equal(hasSubjectExamPapers(papers, 'ol', undefined), false);
+});
+
 

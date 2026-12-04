@@ -618,6 +618,60 @@ export async function downloadResourceFile(fileKey: string, fallbackName: string
   triggerBlobDownload(blob, resolvedName);
 }
 
+export interface FetchedResourceFileBlob {
+  blob: Blob;
+  fileName: string;
+  contentType: string;
+}
+
+export async function fetchResourceFileBlob(
+  fileKey: string,
+  fallbackName: string
+): Promise<FetchedResourceFileBlob> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new BackendValidationError('Not signed in.', 401);
+  }
+
+  const requestUrl = `${API_BASE_URL}/api/v1/resources/file?key=${encodeURIComponent(fileKey)}&stream=1`;
+  let token = await user.getIdToken();
+  let res = await fetch(requestUrl, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (res.status === 401) {
+    token = await user.getIdToken(true);
+    res = await fetch(requestUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
+
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new BackendValidationError(body.error || 'Unable to load study file preview.', res.status);
+  }
+
+  const headerType = (res.headers.get('content-type') || 'application/octet-stream')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename="?([^"]+)"?/i.exec(disposition);
+  const resolvedName = match?.[1]?.trim() || fallbackName || 'study-material';
+  const blob = await res.blob();
+  return {
+    blob,
+    fileName: resolvedName,
+    contentType: headerType || blob.type || 'application/octet-stream',
+  };
+}
+
 export function deleteResourceFile(fileKey: string): Promise<{ deleted: boolean }> {
   return fetchWithAuth<{ deleted: boolean }>(
     `/api/v1/resources/file?key=${encodeURIComponent(fileKey)}`,

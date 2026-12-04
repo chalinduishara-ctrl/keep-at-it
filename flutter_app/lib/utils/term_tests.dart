@@ -69,6 +69,21 @@ bool shouldShowExamModeSelector(int? age, StudyLevel level) {
   return inferGradeForLevel(age, StudyLevel.ol) >= 11;
 }
 
+bool hasSubjectExamPapers(
+  List<StudyResource> resources,
+  StudyLevel level,
+  String subjectId,
+) {
+  return resources.any(
+    (item) =>
+        item.level == level &&
+        item.category == ResourceCategory.papers &&
+        item.subjectId == subjectId &&
+        item.fileType != 'Term Test' &&
+        item.grade == null,
+  );
+}
+
 List<StudyResource> filterResourcesByTermSlot(
   List<StudyResource> resources,
   StudyLevel level,

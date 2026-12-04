@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { ADMIN_EMAILS, SERVER_CONFIG } from '../config.ts';
+import { isVerifiedDecodedToken } from '../lib/authHelpers.ts';
 
 export interface VerifiedRequestUser {
   uid: string;
@@ -29,7 +30,7 @@ const adminAuth = getAuth(adminApp);
 /**
  * Verifies the caller's Firebase ID token locally against Google public keys
  * (requires no IAM role on Starter Tier or user-owned projects) and requires
- * a verified email identity.
+ * a verified identity aligned with firestore.rules.
  */
 export async function requireVerifiedAuth(
   req: AuthenticatedRequest,
@@ -55,8 +56,8 @@ export async function requireVerifiedAuth(
 
   try {
     const decoded = await adminAuth.verifyIdToken(token);
-    if (!decoded.uid || decoded.email_verified !== true) {
-      res.status(403).json({ error: 'Verified email account is required.' });
+    if (!isVerifiedDecodedToken(decoded, ADMIN_EMAILS)) {
+      res.status(403).json({ error: 'Verified Google account is required.' });
       return;
     }
 

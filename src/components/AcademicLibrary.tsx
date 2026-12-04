@@ -10,13 +10,20 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Loader2,
   Plus,
   Search,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { deleteResourceFile, downloadResourceFile, downloadTextResource, uploadResourceFile } from '../lib/apiClient';
+import {
+  deleteResourceFile,
+  downloadResourceFile,
+  downloadTextResource,
+  fetchResourceFileBlob,
+  uploadResourceFile,
+} from '../lib/apiClient';
 import {
   attachResourceMarker,
   extractResourceAttachmentKey,
@@ -24,6 +31,7 @@ import {
 } from '../lib/cryptoVault';
 import { BLUEPRINT_LIMITS, sanitizeBoundedText, sanitizeGrade, sanitizeSafeHttpUrl, sanitizeTerm } from '../lib/validation';
 import { AL_SUBJECTS, OL_SUBJECTS, type SubjectDefinition } from '../data/seedData';
+import { getCommunityResourcesForLevel } from '../utils/resourceMerge';
 import {
   ALL_SCHOOL_GRADES,
   TERM_NUMBERS,
@@ -32,6 +40,7 @@ import {
   formatTermLabel,
   getAdditionalTermTestGrades,
   getDefaultTermTestGrades,
+  hasSubjectExamPapers,
   inferGradeForLevel,
   inferSchoolGradeFromAge,
   shouldShowExamModeSelector,
@@ -104,6 +113,11 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   const [uploadError, setUploadError] = useState('');
   const [downloadingResourceId, setDownloadingResourceId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState('');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewContentType, setPreviewContentType] = useState('');
+  const [previewText, setPreviewText] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
 
   // Saved Study Links form states
   const [linkTitle, setLinkTitle] = useState('');
@@ -115,6 +129,65 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   useEffect(() => {
     setLevel(initialLevel);
   }, [initialLevel]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrlToRevoke: string | null = null;
+    setPreviewUrl(null);
+    setPreviewContentType('');
+    setPreviewText(null);
+    setPreviewError('');
+
+    const fileKey = viewingResource ? extractResourceAttachmentKey(viewingResource.content) : null;
+    if (!viewingResource || !fileKey) {
+      setPreviewLoading(false);
+      return;
+    }
+
+    setPreviewLoading(true);
+    void fetchResourceFileBlob(fileKey, viewingResource.fileName || `${viewingResource.title}.pdf`)
+      .then(async ({ blob, fileName, contentType }) => {
+        if (cancelled) return;
+        const resolvedType = contentType || blob.type || '';
+        const isTextFile =
+          resolvedType.startsWith('text/') || /\.(txt|md|csv)$/i.test(fileName);
+        if (isTextFile) {
+          const txt = await blob.text();
+          if (!cancelled) {
+            setPreviewContentType(resolvedType);
+            setPreviewText(txt.slice(0, 60_000));
+          }
+          return;
+        }
+        objectUrlToRevoke = URL.createObjectURL(blob);
+        if (!cancelled) {
+          setPreviewContentType(resolvedType);
+          setPreviewUrl(objectUrlToRevoke);
+        } else {
+          URL.revokeObjectURL(objectUrlToRevoke);
+          objectUrlToRevoke = null;
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPreviewError(
+            err instanceof Error ? err.message : 'Unable to load attachment preview right now.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPreviewLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectUrlToRevoke) {
+        URL.revokeObjectURL(objectUrlToRevoke);
+      }
+    };
+  }, [viewingResource]);
 
   useEffect(() => {
     if (!viewingResource && !showUploadModal) return;
@@ -183,8 +256,10 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
   );
 
   const showTopExamSelector = useMemo(
-    () => shouldShowExamModeSelector(studentAge, level),
-    [studentAge, level]
+    () =>
+      shouldShowExamModeSelector(studentAge, level) ||
+      hasSubjectExamPapers(resources, level, selectedSubject?.id),
+    [studentAge, level, resources, selectedSubject]
   );
 
   const filteredResources = useMemo(() => {
@@ -194,8 +269,12 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
 
     return resources.filter((item) => {
       if (item.level !== level) return false;
-      if (item.category !== category) return false;
-      if (selectedSubject && item.subjectId !== selectedSubject.id) return false;
+      if (selectedSubject) {
+        if (item.category !== category) return false;
+        if (item.subjectId !== selectedSubject.id) return false;
+      } else if (!trimmedQuery && item.category !== category) {
+        return false;
+      }
       if (trimmedQuery) {
         const gradeTermLabel =
           item.grade && item.term ? `grade ${item.grade} ${formatTermLabel(item.term)}`.toLowerCase() : '';
@@ -204,12 +283,18 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
           item.subjectName.toLowerCase().includes(trimmedQuery) ||
           item.summary.toLowerCase().includes(trimmedQuery) ||
           item.fileType.toLowerCase().includes(trimmedQuery) ||
+          (item.fileName ?? '').toLowerCase().includes(trimmedQuery) ||
           gradeTermLabel.includes(trimmedQuery)
         );
       }
       return true;
     });
   }, [resources, level, category, selectedSubject, paperMode, selectedTermSlot, trimmedQuery]);
+
+  const communityHighlights = useMemo(
+    () => getCommunityResourcesForLevel(resources, level, 12),
+    [resources, level]
+  );
 
   const filteredBookmarks = useMemo(() => {
     if (!trimmedQuery) return bookmarks;
@@ -790,74 +875,193 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
         <>
           {/* View 2: Clean Subject Grid (shown when no subject is selected & not searching) */}
           {!selectedSubject && !trimmedQuery && (
-            <section aria-label="Subjects directory">
-              <div className="flex items-center justify-between gap-3 mb-3 px-1">
-                <h2 className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
-                  Your {category === 'notes' ? 'Notes' : 'Past Papers'} Subjects ({displayedSubjects.length})
-                </h2>
+            <>
+              <section aria-label="Subjects directory">
+                <div className="flex items-center justify-between gap-3 mb-3 px-1">
+                  <h2 className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
+                    Your {category === 'notes' ? 'Notes' : 'Past Papers'} Subjects ({displayedSubjects.length})
+                  </h2>
 
-                {mySubjects.length > 0 && otherSubjects.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllSubjects((prev) => !prev)}
-                    aria-expanded={showAllSubjects}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/85 dark:bg-slate-800/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-xs font-semibold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    {showAllSubjects ? (
-                      <>
-                        <span>Show Less</span>
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      </>
-                    ) : (
-                      <>
-                        <span>More Subjects ({otherSubjects.length})</span>
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
-                {displayedSubjects.map((sub) => {
-                  const activeCount = resources.filter(
-                    (r) => r.level === level && r.category === category && r.subjectId === sub.id
-                  ).length;
-                  const altCategory: ResourceCategory = category === 'notes' ? 'papers' : 'notes';
-                  const altCount = resources.filter(
-                    (r) => r.level === level && r.category === altCategory && r.subjectId === sub.id
-                  ).length;
-                  return (
+                  {mySubjects.length > 0 && otherSubjects.length > 0 && (
                     <button
-                      key={sub.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedSubject(sub);
-                        setSelectedTermSlot(null);
-                        setPaperMode('term');
-                        setShowMoreGrades(false);
-                      }}
-                      className="glass-surface text-left rounded-2xl p-3.5 sm:p-4 hover:border-sky-300 dark:hover:border-sky-400/50 transition-all active:scale-[0.98] cursor-pointer space-y-2"
+                      onClick={() => setShowAllSubjects((prev) => !prev)}
+                      aria-expanded={showAllSubjects}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/85 dark:bg-slate-800/70 hover:bg-sky-50 dark:hover:bg-slate-800 border border-sky-200/80 dark:border-white/15 text-xs font-semibold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-300">
-                          {sub.code}
-                        </span>
-                        <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                          {activeCount} {category === 'notes' ? (activeCount === 1 ? 'note' : 'notes') : (activeCount === 1 ? 'paper' : 'papers')}
-                        </span>
-                      </div>
-                      <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
-                        {sub.name}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                        {altCount} {altCategory === 'notes' ? (altCount === 1 ? 'note' : 'notes') : (altCount === 1 ? 'paper' : 'papers')} also available
-                      </p>
+                      {showAllSubjects ? (
+                        <>
+                          <span>Show Less</span>
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          <span>More Subjects ({otherSubjects.length})</span>
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </>
+                      )}
                     </button>
-                  );
-                })}
-              </div>
-            </section>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                  {displayedSubjects.map((sub) => {
+                    const activeCount = resources.filter(
+                      (r) => r.level === level && r.category === category && r.subjectId === sub.id
+                    ).length;
+                    const altCategory: ResourceCategory = category === 'notes' ? 'papers' : 'notes';
+                    const altCount = resources.filter(
+                      (r) => r.level === level && r.category === altCategory && r.subjectId === sub.id
+                    ).length;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSubject(sub);
+                          setSelectedTermSlot(null);
+                          setPaperMode('term');
+                          setShowMoreGrades(false);
+                        }}
+                        className="glass-surface text-left rounded-2xl p-3.5 sm:p-4 hover:border-sky-300 dark:hover:border-sky-400/50 transition-all active:scale-[0.98] cursor-pointer space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-300">
+                            {sub.code}
+                          </span>
+                          <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                            {activeCount} {category === 'notes' ? (activeCount === 1 ? 'note' : 'notes') : (activeCount === 1 ? 'paper' : 'papers')}
+                          </span>
+                        </div>
+                        <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
+                          {sub.name}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                          {altCount} {altCategory === 'notes' ? (altCount === 1 ? 'note' : 'notes') : (altCount === 1 ? 'paper' : 'papers')} also available
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {communityHighlights.length > 0 && (
+                <section aria-label="Shared community notes and papers" className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div>
+                      <h2 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+                        Community Shared Notes &amp; Papers ({communityHighlights.length})
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Open-access uploads shared across all {level === 'al' ? 'A/L' : 'O/L'} scholars for viewing and downloading.
+                      </p>
+                    </div>
+                  </div>
+
+                  {downloadError && !viewingResource && (
+                    <p className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3.5 py-2.5">
+                      {downloadError}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+                    {communityHighlights.map((item) => {
+                      const isOwner = item.ownerId === currentUserId;
+                      const hasAttachment = Boolean(extractResourceAttachmentKey(item.content));
+                      return (
+                        <article
+                          key={item.id}
+                          className="glass-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 sm:gap-4"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                              <span className="truncate">
+                                {item.subjectName} · {item.category === 'papers' ? 'Papers' : 'Notes'} · {item.fileType}
+                                {item.grade && item.term
+                                  ? ` · Gr. ${item.grade} (${formatTermLabel(item.term)})`
+                                  : ''}
+                              </span>
+                              <span className="font-mono tabular-nums shrink-0">
+                                {new Date(item.createdAt).toLocaleDateString()}
+                              </span>
+                            </div>
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
+                              {item.title}
+                            </h3>
+                            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1.5 line-clamp-2 leading-relaxed">
+                              {item.summary}
+                            </p>
+                          </div>
+
+                          <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                            <span className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[45%]">
+                              {item.fileName ? item.fileName : 'Open Study Library'}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {(isOwner || isAdmin) && !item.id.startsWith('res-') && (
+                                confirmDeleteId === item.id ? (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onDeleteResource(item.id);
+                                        setConfirmDeleteId(null);
+                                      }}
+                                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                                    >
+                                      Confirm
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(null)}
+                                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(item.id)}
+                                    aria-label={`Delete ${item.title}`}
+                                    className="min-w-[40px] min-h-[40px] p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 flex items-center justify-center transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )
+                              )}
+                              <button
+                                type="button"
+                                disabled={downloadingResourceId === item.id}
+                                onClick={() => void handleDownloadResource(item)}
+                                aria-label={`Download ${item.title}`}
+                                className="min-h-[40px] px-3 py-2 rounded-xl border border-sky-200 dark:border-sky-500/35 bg-white/90 dark:bg-slate-800/80 hover:bg-sky-50 dark:hover:bg-slate-800 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>
+                                  {downloadingResourceId === item.id
+                                    ? 'Saving...'
+                                    : hasAttachment
+                                      ? 'Download'
+                                      : 'Save Note'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setViewingResource(item)}
+                                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+                              >
+                                Read Material
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </>
           )}
 
           {/* View 2B: Inside Subject Papers (hidden once drilled into a specific Term) */}
@@ -1030,7 +1234,7 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                           ? `${selectedSubject.name} · Grade ${selectedTermSlot.grade} ${formatTermLabel(selectedTermSlot.term)} (${filteredResources.length})`
                           : `${selectedSubject.name} · Term Test Papers (${filteredResources.length})`
                       : `${selectedSubject.name} · Shared Notes (${filteredResources.length})`
-                    : `Matching ${category === 'notes' ? 'Notes' : 'Papers'} (${filteredResources.length})`}
+                    : `Matching ${level === 'al' ? 'A/L' : 'O/L'} Materials (${filteredResources.length})`}
                 </h2>
               </div>
 
@@ -1264,6 +1468,64 @@ export const AcademicLibrary: React.FC<AcademicLibraryProps> = ({
                 </p>
               )}
               <p className="text-sm text-slate-600 dark:text-slate-300">{viewingResource.summary}</p>
+              {extractResourceAttachmentKey(viewingResource.content) && (
+                <div className="space-y-2">
+                  {previewLoading && (
+                    <div className="rounded-2xl border border-sky-200/80 dark:border-sky-500/20 bg-sky-50/70 dark:bg-slate-950/60 p-6 flex items-center justify-center gap-2.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Loading attached file preview...</span>
+                    </div>
+                  )}
+                  {previewError && (
+                    <p className="text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl px-3.5 py-2.5">
+                      {previewError} You can still use Download File above.
+                    </p>
+                  )}
+                  {previewText !== null && (
+                    <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed bg-slate-50/95 dark:bg-slate-950/80 border border-slate-200/80 dark:border-sky-500/20 rounded-2xl p-4 sm:p-5 max-h-[55dvh] overflow-auto">
+                      {previewText}
+                    </pre>
+                  )}
+                  {previewUrl && (
+                    (previewContentType.includes('pdf') ||
+                      /\.pdf$/i.test(viewingResource.fileName || '')) ? (
+                      <iframe
+                        src={previewUrl}
+                        title={viewingResource.fileName || viewingResource.title}
+                        className="w-full h-[55dvh] sm:h-[60dvh] rounded-2xl border border-slate-200/80 dark:border-sky-500/25 bg-white"
+                      />
+                    ) : (previewContentType.startsWith('image/') ||
+                      /\.(png|jpe?g|webp)$/i.test(viewingResource.fileName || '')) ? (
+                      <div className="rounded-2xl border border-slate-200/80 dark:border-sky-500/20 bg-slate-50/80 dark:bg-slate-950/75 p-2 flex justify-center">
+                        <img
+                          src={previewUrl}
+                          alt={viewingResource.title}
+                          className="max-h-[58dvh] w-auto rounded-xl object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-sky-200/80 dark:border-sky-500/20 bg-sky-50/70 dark:bg-slate-950/60 p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {viewingResource.fileName || 'Attached Document'}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Download this document to open it on your device.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadResource(viewingResource)}
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download File</span>
+                        </button>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
               <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 dark:text-slate-100 leading-relaxed bg-slate-50/90 dark:bg-slate-950/75 border border-slate-200/80 dark:border-sky-500/20 rounded-2xl p-4 sm:p-5">
                 {stripResourceAttachmentMarker(viewingResource.content)}
               </pre>

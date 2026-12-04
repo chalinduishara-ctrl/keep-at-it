@@ -253,14 +253,14 @@ const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'list_study_files',
     description:
-      'List study PDFs, notes, and uploaded files stored in the backend R2/object store with metadata and keys.',
+      'List shared study PDFs, notes, and uploaded files stored in the backend R2/object store with metadata and keys. All listed files are readable and downloadable by any verified user; ownerUid is only a storage folder prefix.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       type: 'object',
       properties: {
         ownerUid: {
           type: 'string',
-          description: 'Optional alphanumeric owner namespace filter.',
+          description: 'Optional alphanumeric uploader folder prefix filter.',
         },
         limit: {
           type: 'number',
@@ -273,7 +273,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'publish_study_note_to_r2',
     description:
-      'Publish a formatted Markdown study note into Cloudflare R2 / backend study storage with filename sanitization and size validation.',
+      'Publish a formatted Markdown study note file into Cloudflare R2 / backend study storage with filename sanitization and size validation. (To appear in the Studies Library UI cards, also register metadata in Firestore resources.)',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     inputSchema: {
       type: 'object',

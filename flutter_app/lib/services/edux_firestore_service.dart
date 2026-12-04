@@ -399,7 +399,7 @@ class EduxFirestoreService {
     return _db
         .collection('resources')
         .where('level', whereIn: ['ol', 'al'])
-        .limit(100)
+        .limit(250)
         .snapshots()
         .map((snap) {
       final items = snap.docs.map((docSnap) {
@@ -788,9 +788,6 @@ class EduxFirestoreService {
     if (resource.fileName != null && resource.fileName!.isNotEmpty) {
       payload['fileName'] =
           sanitizeBoundedText(resource.fileName!, BlueprintLimits.maxFileNameLength);
-    }
-    if (resource.fileDataUrl != null && resource.fileDataUrl!.isNotEmpty) {
-      payload['fileDataUrl'] = resource.fileDataUrl;
     }
     await _db.collection('resources').doc(id).set(payload);
   }
