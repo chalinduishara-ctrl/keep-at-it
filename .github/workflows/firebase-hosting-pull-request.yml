@@ -1,0 +1,43 @@
+name: Deploy Preview to Firebase Hosting on PR
+
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+
+jobs:
+  build_and_preview:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run tests and typecheck
+        run: npm test && npm run lint
+
+      - name: Build preview web app
+        env:
+          VITE_API_BASE_URL: https://keep-at-it.onrender.com
+        run: npm run build
+
+      - name: Deploy Firebase Hosting PR Preview
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEEP_ATIT }}
+          projectId: keep-atit
+          expires: 7d
